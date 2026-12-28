@@ -77,3 +77,10 @@ add these files.
   ]
 }
 ```
+
+## Error monitoring (optional)
+
+Set a Sentry DSN to report errors. Nothing is sent when it is unset.
+
+- frontend (Vercel): `REACT_APP_SENTRY_DSN`
+- backend (Railway): `SENTRY_DSN`
