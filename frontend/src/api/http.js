@@ -1,5 +1,6 @@
 import axios from "axios";
 import { clearExpiredSession } from "./session";
+import { reportRequestFailure } from "../monitoring";
 
 const http = axios.create({
   baseURL: process.env.REACT_APP_API_URL,
@@ -19,6 +20,7 @@ http.interceptors.response.use(
   (response) => response,
   (error) => {
     clearExpiredSession(error);
+    reportRequestFailure(error);
     return Promise.reject(error);
   }
 );

@@ -12,6 +12,7 @@
     "@mui/material": "^7.1.0",
     "@mui/system": "^7.1.0",
     "@react-oauth/google": "^0.12.1",
+    "@sentry/react": "^10.78.2",
     "@tanstack/react-query": "^5.81.5",
     "@testing-library/jest-dom": "^5.17.0",
     "@testing-library/react": "^13.4.0",

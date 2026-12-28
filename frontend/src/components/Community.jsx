@@ -73,7 +73,7 @@ export const Community = () => {
                   <Divider className="mt-4" />
                 </div>
               ))
-            : posts.length > 0 &&
+            : posts?.length > 0 &&
               posts.map((post) => (
                 <div key={post.postId}>
                   <Post post={post} visible={true} />

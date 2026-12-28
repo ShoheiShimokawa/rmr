@@ -3,10 +3,13 @@ import ReactDOM from "react-dom/client";
 import "./index.css";
 import App from "./App";
 import reportWebVitals from "./reportWebVitals";
+import { initMonitoring } from "./monitoring";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import "@fontsource/nunito-sans"; // デフォルト（400ウェイト）
 import "@fontsource/nunito-sans/600.css"; // 特定のウェイト
 import "@fontsource/nunito-sans/700.css"; // 太字
+
+initMonitoring();
 
 const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(
