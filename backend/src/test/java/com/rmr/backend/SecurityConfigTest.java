@@ -12,7 +12,6 @@ import java.util.Date;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
 import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
@@ -42,7 +41,6 @@ class SecurityConfigTest {
 	static final String SECRET = "test-only-" + "value-for-security-config-test-0123456789";
 	static final String ORIGIN = "http://frontend.example";
 
-	@SpringBootConfiguration
 	@EnableAutoConfiguration(exclude = { DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class })
 	@Import({ SecurityConfig.class, CorsConfig.class, JwtAuthFilter.class, JwtService.class, Probe.class })
 	static class App {
