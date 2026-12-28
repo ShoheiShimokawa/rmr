@@ -62,7 +62,11 @@ export const Post = ({ post, visible, fromDetail }) => {
           });
         }
       } catch (error) {
-        notify("You already good for this post.", "error");
+        const status = error.response?.status;
+        // ログイン切れ(401)は、NotifyProvider が知らせる
+        if (status !== 401) {
+          notify(status === 409 ? "You already good for this post." : "Something went wrong. Please try again.", "error");
+        }
         setLocalGoodCount((prev) => prev - 1);
       }
     }

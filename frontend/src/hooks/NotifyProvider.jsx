@@ -1,6 +1,7 @@
 // NotifyProvider.jsx
 import { SnackbarProvider, useSnackbar } from "notistack";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect } from "react";
+import { SESSION_EXPIRED } from "../api/session";
 import { CustomSnackbar } from "../ui/CustomSnackbar"; // 上記コンポーネント
 
 const NotifyContext = createContext();
@@ -22,6 +23,12 @@ const NotifyWrapper = ({ children }) => {
       ),
     });
   };
+
+  useEffect(() => {
+    const onExpired = () => notify("Your session has expired. Please sign in again.", "warning");
+    window.addEventListener(SESSION_EXPIRED, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED, onExpired);
+  });
 
   return (
     <NotifyContext.Provider value={{ notify }}>

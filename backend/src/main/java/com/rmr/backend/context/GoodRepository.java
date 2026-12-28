@@ -2,7 +2,6 @@ package com.rmr.backend.context;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -15,7 +14,7 @@ public interface GoodRepository extends JpaRepository<Good, Integer>, GoodReposi
      @Query("SELECT g FROM Good g WHERE g.user.userId = :userId")
      List<Good> findByUserId(@Param("userId") Integer userId);
     
-     Optional<Good> findByPostPostIdAndUserUserId(Integer postId, Integer userId);
+     List<Good> findByPostPostIdAndUserUserId(Integer postId, Integer userId);
 
     @Query("SELECT g.post.postId, COUNT(g) FROM Good g WHERE g.statusType=1 GROUP BY g.post.postId")
     List<Object[]> countGroupByPostIdRaw();

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { clearExpiredSession } from "./session";
 
 const http = axios.create({
   baseURL: process.env.REACT_APP_API_URL,
@@ -13,14 +14,11 @@ http.interceptors.request.use((config) => {
   return config;
 });
 
-// トークンが無効・期限切れの場合はローカルの認証状態をクリアする
+// トークンが無効・期限切れの場合は認証状態をクリアする
 http.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response && error.response.status === 401) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-    }
+    clearExpiredSession(error);
     return Promise.reject(error);
   }
 );
