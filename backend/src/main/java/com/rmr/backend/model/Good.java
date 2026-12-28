@@ -1,7 +1,6 @@
 package com.rmr.backend.model;
 
 import java.util.List;
-import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -48,24 +47,28 @@ public class Good {
 	@NotNull
 	private GoodStatusType statusType;
 
-	/** ポストにいいねします。 */
+	/** ポストにいいねします。取り消したいいねがあれば、有効に戻します。 */
 	public static Good good(GoodRepository rep, PostRepository pRep,AccountRepository aRep,Integer postId, Integer userId) {
 		var post = pRep.findById(postId).get();
 		var account = aRep.findByUserId(userId).get();
-		Optional<Good> good = rep.findByPostPostIdAndUserUserId(postId, userId);
-		if(good.isPresent() && good.get().statusType.equals(GoodStatusType.VALID)){
+		List<Good> goods = rep.findByPostPostIdAndUserUserId(postId, userId);
+		if(goods.stream().anyMatch(v->v.statusType.equals(GoodStatusType.VALID))){
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "Good already exists.");
 		}
-		return rep.save(Good.builder().post(post).user(account).statusType(GoodStatusType.VALID).build());
+		Good good = goods.stream().findFirst()
+				.orElseGet(()->Good.builder().post(post).user(account).build());
+		good.setStatusType(GoodStatusType.VALID);
+		return rep.save(good);
 	}
 
 	/** いいねを取り消します。 */
 	public static void delete(GoodRepository rep, Integer postId,Integer userId) {
-		Optional<Good> good = rep.findByPostPostIdAndUserUserId(postId, userId);
-		if (good.isPresent() && good.get().statusType.equals(GoodStatusType.VALID)) {
-			good.get().setStatusType(GoodStatusType.INVALID);
-			rep.save(good.get());
-		}
+		rep.findByPostPostIdAndUserUserId(postId, userId).stream()
+				.filter(v->v.statusType.equals(GoodStatusType.VALID))
+				.forEach(v->{
+					v.setStatusType(GoodStatusType.INVALID);
+					rep.save(v);
+				});
 	}
 	
 	/** ポストにいいねした人を返します。 */

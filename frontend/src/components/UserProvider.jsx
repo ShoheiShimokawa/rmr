@@ -1,4 +1,5 @@
 import { useState, createContext, useEffect } from "react"
+import { SESSION_EXPIRED } from "../api/session"
 
 const UserContext = createContext();
 export const UserProvider = ({ children }) => {
@@ -29,6 +30,11 @@ export const UserProvider = ({ children }) => {
         setUser(null);
         setToken(null);
     };
+
+    useEffect(() => {
+        window.addEventListener(SESSION_EXPIRED, logout);
+        return () => window.removeEventListener(SESSION_EXPIRED, logout);
+    });
 
     return (
         <UserContext.Provider value={{ user, setUser, token, setToken, logout }}>

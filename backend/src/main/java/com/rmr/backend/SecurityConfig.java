@@ -3,6 +3,9 @@ package com.rmr.backend;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import jakarta.servlet.DispatcherType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
@@ -25,6 +28,8 @@ public class SecurityConfig {
             .cors().and()
             .csrf().disable()
             .authorizeHttpRequests(auth -> auth
+                // エラー応答を組み立てる内部の転送
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 // ログイン・新規登録は未認証で呼べる必要がある
                 .requestMatchers(HttpMethod.POST, "/api/auth/google", "/api/account/register").permitAll()
                 // 通知・感想の下書きは本人専用のため認証必須
@@ -35,6 +40,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().authenticated()
             )
+            // 未ログイン・トークン切れは 401 を返す
+            .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
