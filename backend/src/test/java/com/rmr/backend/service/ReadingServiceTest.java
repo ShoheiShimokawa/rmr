@@ -139,6 +139,31 @@ class ReadingServiceTest {
 	}
 
 	@Test
+	void registerKeepsTheDraftWhenCompletingWithoutReviewInput() {
+		ReadingRepository rep = mock(ReadingRepository.class);
+		BookRepository bRep = mock(BookRepository.class);
+		PostRepository pRep = mock(PostRepository.class);
+		AccountRepository aRep = mock(AccountRepository.class);
+		ReadingDraftRepository dRep = mock(ReadingDraftRepository.class);
+		Book book = Book.builder().bookId(1).build();
+		Account user = Account.builder().userId(2).build();
+		Reading existing = Reading.builder().readingId(10).book(book).user(user)
+				.statusType(BookStatusType.DOING).thoughts("great").rate(4).build();
+		when(bRep.findById(1)).thenReturn(Optional.of(book));
+		when(aRep.findByUserId(2)).thenReturn(Optional.of(user));
+		when(rep.findByUserUserIdAndBookBookId(2, 1)).thenReturn(Optional.of(existing));
+		when(rep.findById(10)).thenReturn(Optional.of(existing));
+		when(rep.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+		when(pRep.findByReadingId(10)).thenReturn(List.of());
+
+		ReadingService service = new ReadingService(rep, bRep, pRep, aRep, dRep);
+		service.register(RegisterReading.builder()
+				.userId(2).bookId(1).rate(0).thoughts("").statusType(BookStatusType.DONE).build());
+
+		verifyNoInteractions(dRep);
+	}
+
+	@Test
 	void getAnalyticsRejectsInvalidZone() {
 		ReadingRepository rep = mock(ReadingRepository.class);
 		ReadingService service = new ReadingService(rep, null, null, null, null);

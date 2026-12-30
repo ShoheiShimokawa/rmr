@@ -77,6 +77,14 @@ public class Reading {
 	/** 読了日 */
 	private Instant readDate;
 
+	/** 進捗状態を変えます。読了日は、読了になったとき(または未設定のとき)に記録します。 */
+	private void changeStatus(BookStatusType next) {
+		if (next == BookStatusType.DONE && (statusType != BookStatusType.DONE || readDate == null)) {
+			readDate = Instant.now();
+		}
+		statusType = next;
+	}
+
 	/** 最終アクティビティ日時(登録日・更新日・各ステータス変更日のうち最新のもの)。*/
 	public Instant lastActivityAt() {
 		return latestOf(registerDate, updateDate, toReadDate, readingDate, readDate);
@@ -176,11 +184,7 @@ public class Reading {
 			if (param.rate!=0) reading.setRate(param.rate);
 			if (!param.thoughts.isBlank()) reading.setThoughts(param.thoughts);
 			reading.setUpdateDate(Instant.now());
-			reading.setStatusType(param.statusType);
-			//ここreadDateとか登録する必要ありそう。パラメータによって
-			if (param.statusType.equals(BookStatusType.DONE)) {
-				reading.setReadDate(Instant.now());
-			}
+			reading.changeStatus(param.statusType);
 			return rep.save(reading);
 		} else {
 			Reading reading = RegisterReading.builder().userId(param.userId).rate(param.rate).thoughts(param.thoughts)
@@ -232,10 +236,7 @@ public class Reading {
 		reading.setRate(params.rate);
 		reading.setThoughts(params.thoughts);
 		reading.setUpdateDate(Instant.now());
-		reading.setStatusType(params.statusType);
-		if (params.statusType.equals(BookStatusType.DONE)) {
-			reading.setReadDate(Instant.now());
-		}
+		reading.changeStatus(params.statusType);
 		return rep.save(reading);
 	}
 
