@@ -69,6 +69,30 @@ describe("BookSearch の感想件数", () => {
     ]);
   });
 
+  test("版違いは1枚のカードにまとめ、開いて選べる", async () => {
+    const editions = [
+      { sourceId: "a", title: "三体", author: "見本著者", publishedDate: "2024" },
+      { sourceId: "b", title: "三体", author: "見本著者", publishedDate: "2019" },
+    ];
+    findBooks.mockResolvedValue({ data: { items: editions } });
+    getPostCounts.mockResolvedValue({ data: [] });
+    const fromPost = jest.fn();
+
+    search(fromPost);
+
+    const toggle = await screen.findByRole("button", {
+      name: "Other editions (1)",
+    });
+    expect(screen.queryByText("2019")).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(fromPost).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("2019"));
+    expect(fromPost).toHaveBeenCalledTimes(1);
+    expect(fromPost).toHaveBeenCalledWith(editions[1]);
+  });
+
   test("件数が取れなくても検索結果を選べる", async () => {
     getPostCounts.mockRejectedValue(new Error("failed"));
     const fromPost = jest.fn();

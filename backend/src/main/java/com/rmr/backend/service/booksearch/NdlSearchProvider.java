@@ -262,6 +262,7 @@ public class NdlSearchProvider implements BookSearchProvider {
         if (author == null) {
             author = NdlAuthorNames.fromStatement(statement);
         }
+        String ndc = extractNdc(xpath, bibResource);
         return new NdlRecord(
                 bibResource.getAttributeNS(RDF_NS, "about"),
                 StringUtils.hasText(rawIsbn) ? IsbnUtils.toIsbn13(rawIsbn) : null,
@@ -273,8 +274,19 @@ public class NdlSearchProvider implements BookSearchProvider {
                 statement,
                 publishedDate,
                 toLanguageCode(textOf(xpath, bibResource, "dcterms:language[1]")),
-                extractNdc(xpath, bibResource),
-                extractVolume(xpath, bibResource));
+                ndc,
+                extractVolume(xpath, bibResource),
+                ComicClassifier.fromNdl(ndc, extractStatements(xpath, bibResource)));
+    }
+
+    /** すべての dc:creator(責任表示)を返す。 */
+    private List<String> extractStatements(XPath xpath, Element bibResource) throws Exception {
+        NodeList creators = (NodeList) xpath.evaluate("dc:creator", bibResource, XPathConstants.NODESET);
+        List<String> statements = new ArrayList<>();
+        for (int i = 0; i < creators.getLength(); i++) {
+            statements.add(creators.item(i).getTextContent());
+        }
+        return statements;
     }
 
     /** dcndl:volume の巻次を返す。読み(transcription)は含めない。 */
@@ -319,7 +331,8 @@ public class NdlSearchProvider implements BookSearchProvider {
                 record.publishedDate(),
                 NdcGenreMapper.toGenreLabel(record.ndc()),
                 record.language(),
-                record.volume());
+                record.volume(),
+                record.comic());
     }
 
     private double score(NdlRecord record, String normalizedQuery) {
@@ -452,7 +465,8 @@ public class NdlSearchProvider implements BookSearchProvider {
             String publishedDate,
             String language,
             String ndc,
-            String volume) {
+            String volume,
+            boolean comic) {
     }
 
     /** dcndlレスポンスで使われる名前空間prefixとURIの対応。 */

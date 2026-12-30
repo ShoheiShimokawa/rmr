@@ -1,0 +1,119 @@
+import { groupSearchResults, parseTitleAndVolume } from "./bookGrouping";
+
+const book = (sourceId, title, extra = {}) => ({
+  sourceId,
+  title,
+  author: "見本著者",
+  language: "ja",
+  ...extra,
+});
+const ids = (groups) =>
+  groups.map((group) => group.editions.map((item) => item.sourceId));
+
+describe("parseTitleAndVolume", () => {
+  const ranks = (title, volume) =>
+    parseTitleAndVolume(title, volume).volumes.map((v) => v.rank);
+
+  test("巻の欄と書名の終わりから巻を読み取る", () => {
+    expect(ranks("有頂天家族", "4")).toEqual([4]);
+    expect(ranks("有頂天家族", "第2巻")).toEqual([2]);
+    expect(ranks("有頂天家族 3")).toEqual([3]);
+    expect(ranks("有頂天家族（１）")).toEqual([1]);
+    expect(ranks("三体", "下")).toEqual([3]);
+    expect(ranks("三体II")).toEqual([2]);
+    expect(ranks("三体Ⅲ", "上")).toEqual([3, 1]);
+    expect(ranks("三体 2", "2")).toEqual([2]);
+  });
+
+  test("巻ではない数字や文字は書名に残す", () => {
+    expect(ranks("1984")).toEqual([]);
+    expect(ranks("Web 2.0")).not.toEqual([2]);
+    expect(ranks("地下")).toEqual([]);
+    expect(ranks("Malcolm X")).toEqual([]);
+  });
+
+  test("並列書名を除いて同じ書名とする", () => {
+    expect(parseTitleAndVolume("有頂天家族 = Sample Family. 2")).toEqual(
+      parseTitleAndVolume("有頂天家族 2")
+    );
+  });
+});
+
+describe("groupSearchResults", () => {
+  test("小説と漫画を分け、漫画は巻順に並べる", () => {
+    const comic = (volume) =>
+      book(`comic-${volume}`, "有頂天家族", { volume, comic: true });
+    const items = [
+      comic("4"),
+      comic("1"),
+      book("novel", "有頂天家族"),
+      comic("3"),
+      comic("2"),
+    ];
+
+    const groups = groupSearchResults(items);
+
+    expect(ids(groups)).toEqual([
+      ["novel"],
+      ["comic-1"],
+      ["comic-2"],
+      ["comic-3"],
+      ["comic-4"],
+    ]);
+    expect(groups.map((g) => g.comic)).toEqual([false, true, true, true, true]);
+  });
+
+  test("版違いは入力の順のまま1つにまとめる", () => {
+    const items = [
+      book("new", "三体", { publishedDate: "2024" }),
+      book("old", "三体", { publishedDate: "2019", author: "見本 著者" }),
+    ];
+
+    expect(ids(groupSearchResults(items))).toEqual([["new", "old"]]);
+  });
+
+  test("巻、言語、著者が違う本はまとめない", () => {
+    const items = [
+      book("a", "三体", { volume: "上" }),
+      book("b", "三体", { volume: "下" }),
+      book("c", "三体", { volume: "上", language: "en" }),
+      book("d", "三体", { volume: "上", author: "別の著者" }),
+    ];
+
+    expect(groupSearchResults(items)).toHaveLength(4);
+  });
+
+  test("著者名がない本は、同じ書名の著者が1人のときだけまとめる", () => {
+    const single = [book("a", "星の旅"), book("b", "星の旅", { author: null })];
+    expect(ids(groupSearchResults(single))).toEqual([["a", "b"]]);
+
+    const ambiguous = [
+      book("a", "星の旅"),
+      book("b", "星の旅", { author: "別の著者" }),
+      book("c", "星の旅", { author: null }),
+    ];
+    expect(ids(groupSearchResults(ambiguous))).toEqual([["a"], ["b"], ["c"]]);
+
+    const unknown = [
+      book("a", "星の旅", { author: null }),
+      book("b", "星の旅", { author: null }),
+    ];
+    expect(ids(groupSearchResults(unknown))).toEqual([["a"], ["b"]]);
+  });
+
+  test("シリーズは続けて並べる", () => {
+    const items = [
+      book("3", "三体III"),
+      book("other", "別の本"),
+      book("1", "三体"),
+      book("2", "三体II"),
+    ];
+
+    expect(ids(groupSearchResults(items))).toEqual([
+      ["1"],
+      ["2"],
+      ["3"],
+      ["other"],
+    ]);
+  });
+});
