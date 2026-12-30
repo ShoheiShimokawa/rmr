@@ -125,8 +125,10 @@ public static class RegisterBook {
 	/**
 	 * ランキング表示用(評価の高い本・今読まれている本で共用)。averageRatingとratingCountは実際の★のみを
 	 * 集計したもので、recommendCountに合わせた補正はしていない(ランキング内部のスコア計算とは別)。
+	 * postCountは文章の感想の数、editionBookIdsはまとめた本の行のbookId。
 	 */
-	public record Ranked(Book book, int readerCount, Double averageRating, int ratingCount, int recommendCount) {
+	public record Ranked(Book book, int readerCount, Double averageRating, int ratingCount, int recommendCount,
+			int postCount, List<Integer> editionBookIds) {
 	}
 
 	/** フォロー中の人の読書アクティビティ表示用。 */

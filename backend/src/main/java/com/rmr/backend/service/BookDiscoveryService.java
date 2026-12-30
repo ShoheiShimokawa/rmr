@@ -3,6 +3,7 @@ package com.rmr.backend.service;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -10,6 +11,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -24,6 +29,7 @@ import com.rmr.backend.model.Reading.ActivityRow;
 import com.rmr.backend.service.booksearch.BookMatchKeys;
 import com.rmr.backend.type.BookStatusType;
 import com.rmr.backend.type.FollowStatusType;
+import com.rmr.backend.type.GenreType;
 import com.rmr.backend.type.PostType;
 
 import lombok.RequiredArgsConstructor;
@@ -31,8 +37,8 @@ import lombok.RequiredArgsConstructor;
 /**
  * /bookページの発見セクション(評価の高い本・今読まれている本・フォロー中の人の本)を計算する。
  *
- * <p>同じ本が複数のBook行(NDL由来・Google由来など)に分かれていることがあるため、ISBNまたは
- * タイトル+著者で束ねてから集計する。評価の高い本・今読まれている本は{@link #snapshot()}が
+ * <p>同じ作品が複数のBook行(NDL由来・Google由来、単行本・文庫など)に分かれていることがあるため、
+ * ISBNまたはタイトル+著者で束ねてから集計する。評価の高い本・今読まれている本は{@link #snapshot()}が
  * 一度のクエリ実行でまとめて計算し、一定時間メモリにキャッシュする。
  */
 @Service
@@ -95,13 +101,15 @@ public class BookDiscoveryService {
             List<ActivityRow> rows = readingRepository.findActivityRows();
             Set<Integer> recommendedReadingIds = new HashSet<>(
                     postRepository.findReadingIdsByPostType(PostType.RECOMMENDED));
-            snapshot = computeSnapshot(rows, recommendedReadingIds, now);
+            Set<Integer> thoughtReadingIds = new HashSet<>(postRepository.findReadingIdsWithThoughts());
+            snapshot = computeSnapshot(rows, recommendedReadingIds, thoughtReadingIds, now);
             cachedSnapshot = snapshot;
             return snapshot;
         }
     }
 
-    private Snapshot computeSnapshot(List<ActivityRow> rows, Set<Integer> recommendedReadingIds, Instant now) {
+    private Snapshot computeSnapshot(List<ActivityRow> rows, Set<Integer> recommendedReadingIds,
+            Set<Integer> thoughtReadingIds, Instant now) {
         Map<String, List<ActivityRow>> groups = groupByWorkKey(rows);
         List<GroupStats> stats = new ArrayList<>(groups.size());
         for (Map.Entry<String, List<ActivityRow>> entry : groups.entrySet()) {
@@ -118,55 +126,146 @@ public class BookDiscoveryService {
         Map<Integer, Book> booksById = new HashMap<>();
         bookRepository.findAllById(bookIdsToLoad).forEach(b -> booksById.put(b.getBookId(), b));
 
-        List<Book.Ranked> topRated = toRanked(topRatedGroups, booksById);
-        List<Book.Ranked> popular = toRanked(popularGroups, booksById);
+        List<Book.Ranked> topRated = toRanked(topRatedGroups, booksById, groups, thoughtReadingIds);
+        List<Book.Ranked> popular = toRanked(popularGroups, booksById, groups, thoughtReadingIds);
         return new Snapshot(topRated, popular, now.plus(SNAPSHOT_CACHE_TTL));
     }
 
-    private List<Book.Ranked> toRanked(List<RankedGroup> groups, Map<Integer, Book> booksById) {
-        List<Book.Ranked> result = new ArrayList<>(groups.size());
-        for (RankedGroup group : groups) {
+    private List<Book.Ranked> toRanked(List<RankedGroup> ranked, Map<Integer, Book> booksById,
+            Map<String, List<ActivityRow>> groups, Set<Integer> thoughtReadingIds) {
+        List<Book.Ranked> result = new ArrayList<>(ranked.size());
+        for (RankedGroup group : ranked) {
             Book book = booksById.get(group.stats().representativeBookId());
             if (book == null) {
                 continue;
             }
+            List<ActivityRow> rows = groups.get(group.stats().key());
+            int postCount = (int) rows.stream()
+                    .map(ActivityRow::readingId)
+                    .filter(thoughtReadingIds::contains)
+                    .distinct()
+                    .count();
+            List<Integer> editionBookIds = rows.stream().map(ActivityRow::bookId).distinct().sorted().toList();
             result.add(new Book.Ranked(book, group.stats().readerCount(), group.stats().averageRating(),
-                    group.stats().ratingCount(), group.stats().recommendCount()));
+                    group.stats().ratingCount(), group.stats().recommendCount(), postCount, editionBookIds));
         }
         return result;
     }
 
-    /** ISBNがあればISBNで、無ければタイトル+著者で、本の行を束ねる。 */
+    /**
+     * 本の行を作品ごとに束ねる。同じISBNの行は同じ作品とし、ISBNが違っても書名と著者が同じならまとめる。
+     * ただし漫画と、発行年月が同じ本(上下巻など)は、ISBNが違えばまとめない。
+     */
     static Map<String, List<ActivityRow>> groupByWorkKey(List<ActivityRow> rows) {
-        Map<String, String> isbnKeyByTitleAuthor = new HashMap<>();
+        Map<String, List<ActivityRow>> rowsByIsbn = new TreeMap<>();
         for (ActivityRow row : rows) {
             String isbnKey = BookMatchKeys.isbnKey(row.isbn());
             if (isbnKey != null) {
-                String titleAuthorKey = BookMatchKeys.titleAuthorKey(row.title(), row.author());
-                if (titleAuthorKey != null) {
-                    isbnKeyByTitleAuthor.putIfAbsent(titleAuthorKey, isbnKey);
-                }
+                rowsByIsbn.computeIfAbsent(isbnKey, k -> new ArrayList<>()).add(row);
+            }
+        }
+
+        List<Edition> editions = rowsByIsbn.entrySet().stream()
+                .map(e -> Edition.of(e.getKey(), e.getValue()))
+                .toList();
+        Map<String, List<Edition>> editionsByWork = editions.stream()
+                .filter(e -> e.workKey() != null)
+                .collect(Collectors.groupingBy(Edition::workKey));
+
+        Map<String, String> groupKeyByIsbn = new HashMap<>();
+        for (List<Edition> sameWork : editionsByWork.values()) {
+            List<Edition> mergeable = sameWork.stream()
+                    .filter(e -> e.hasAuthor() && !e.comic())
+                    .filter(e -> sameWork.stream()
+                            .noneMatch(other -> other != e && !other.comic() && e.publishedAtSameTime(other)))
+                    .toList();
+            mergeable.forEach(e -> groupKeyByIsbn.put(e.isbnKey(), mergeable.get(0).isbnKey()));
+        }
+
+        Map<String, String> groupKeyByWork = new HashMap<>();
+        for (Edition edition : editions) {
+            if (edition.workKey() != null) {
+                groupKeyByWork.putIfAbsent(kindKey(edition.workKey(), edition.comic()),
+                        groupKeyByIsbn.getOrDefault(edition.isbnKey(), edition.isbnKey()));
             }
         }
 
         Map<String, List<ActivityRow>> groups = new LinkedHashMap<>();
         for (ActivityRow row : rows) {
-            String key = workKey(row, isbnKeyByTitleAuthor);
+            String isbnKey = BookMatchKeys.isbnKey(row.isbn());
+            String key;
+            if (isbnKey != null) {
+                key = groupKeyByIsbn.getOrDefault(isbnKey, isbnKey);
+            } else {
+                String workKey = BookMatchKeys.workKey(row.title(), row.author());
+                if (workKey == null) {
+                    key = "id:" + row.bookId();
+                } else {
+                    String kindKey = kindKey(workKey, isComic(row));
+                    key = groupKeyByWork.getOrDefault(kindKey, kindKey);
+                }
+            }
             groups.computeIfAbsent(key, k -> new ArrayList<>()).add(row);
         }
         return groups;
     }
 
-    private static String workKey(ActivityRow row, Map<String, String> isbnKeyByTitleAuthor) {
-        String isbnKey = BookMatchKeys.isbnKey(row.isbn());
-        if (isbnKey != null) {
-            return isbnKey;
+    private static String kindKey(String workKey, boolean comic) {
+        return comic ? workKey + "|comic" : workKey;
+    }
+
+    private static boolean isComic(ActivityRow row) {
+        return row.genre() == GenreType.COMICS_GRAPHIC_NOVELS;
+    }
+
+    /** 同じISBNを持つ行をまとめた1つの版。monthsは発行年月、yearsは発行年。 */
+    private record Edition(String isbnKey, String workKey, boolean hasAuthor, boolean comic, Set<String> months,
+            Set<String> years, Set<String> yearsWithoutMonth) {
+
+        private static final Pattern PUBLISHED = Pattern.compile("(\\d{4})(?:\\s*[-./年]\\s*(\\d{1,2}))?");
+
+        static Edition of(String isbnKey, List<ActivityRow> rows) {
+            ActivityRow named = rows.stream()
+                    .filter(r -> BookMatchKeys.workKey(r.title(), r.author()) != null)
+                    .min(Comparator.<ActivityRow, Boolean>comparing(
+                            r -> BookMatchKeys.normalize(r.author()).isEmpty())
+                            .thenComparing(r -> BookMatchKeys.workKey(r.title(), r.author())))
+                    .orElse(null);
+
+            Set<String> months = new HashSet<>();
+            Set<String> years = new HashSet<>();
+            Set<String> yearOnly = new HashSet<>();
+            for (ActivityRow row : rows) {
+                if (row.publishedDate() == null) {
+                    continue;
+                }
+                Matcher matcher = PUBLISHED.matcher(row.publishedDate());
+                if (!matcher.find()) {
+                    continue;
+                }
+                years.add(matcher.group(1));
+                if (matcher.group(2) == null) {
+                    yearOnly.add(matcher.group(1));
+                } else {
+                    months.add(matcher.group(1) + "-" + Integer.parseInt(matcher.group(2)));
+                }
+            }
+            if (!months.isEmpty()) {
+                yearOnly.clear();
+            }
+
+            return new Edition(isbnKey,
+                    named == null ? null : BookMatchKeys.workKey(named.title(), named.author()),
+                    named != null && !BookMatchKeys.normalize(named.author()).isEmpty(),
+                    rows.stream().anyMatch(BookDiscoveryService::isComic), months, years, yearOnly);
         }
-        String titleAuthorKey = BookMatchKeys.titleAuthorKey(row.title(), row.author());
-        if (titleAuthorKey != null) {
-            return isbnKeyByTitleAuthor.getOrDefault(titleAuthorKey, titleAuthorKey);
+
+        /** 発行年月が同じならtrue。片方が年だけの場合は、年が同じならtrue。 */
+        boolean publishedAtSameTime(Edition other) {
+            return !Collections.disjoint(months, other.months)
+                    || !Collections.disjoint(yearsWithoutMonth, other.years)
+                    || !Collections.disjoint(years, other.yearsWithoutMonth);
         }
-        return "id:" + row.bookId();
     }
 
     /** 1グループ(=1冊とみなす本の行の集まり)の統計を、ユーザーごとに重複排除しながら計算する。 */

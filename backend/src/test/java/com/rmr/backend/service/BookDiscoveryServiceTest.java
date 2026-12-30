@@ -28,6 +28,7 @@ import com.rmr.backend.model.Reading.ActivityRow;
 import com.rmr.backend.service.BookDiscoveryService.GroupStats;
 import com.rmr.backend.service.BookDiscoveryService.RankedGroup;
 import com.rmr.backend.type.BookStatusType;
+import com.rmr.backend.type.GenreType;
 
 class BookDiscoveryServiceTest {
 
@@ -75,6 +76,63 @@ class BookDiscoveryServiceTest {
         Map<String, List<ActivityRow>> groups = BookDiscoveryService.groupByWorkKey(List.of(a, b));
 
         assertThat(groups).hasSize(2);
+    }
+
+    @Test
+    void groupByWorkKeyMergesEditionsWithDifferentIsbnsIgnoringLabelsAndSpacing() {
+        ActivityRow hardcover = edition(1, "9784000000001", "コンビニ人間", "村田 沙耶香", "2016-07",
+                GenreType.FICTION);
+        ActivityRow paperback = edition(2, "9784000000002", "コンビニ人間 （文春文庫）", "村田沙耶香", "2018.9",
+                GenreType.FICTION);
+
+        assertThat(BookDiscoveryService.groupByWorkKey(List.of(hardcover, paperback))).hasSize(1);
+    }
+
+    @Test
+    void groupByWorkKeyKeepsVolumesPublishedInTheSameMonthSeparate() {
+        ActivityRow first = edition(1, "9784000000001", "Title", "Author", "2010-05", GenreType.FICTION);
+        ActivityRow second = edition(2, "9784000000002", "Title", "Author", "2010.5", GenreType.FICTION);
+
+        assertThat(BookDiscoveryService.groupByWorkKey(List.of(first, second))).hasSize(2);
+    }
+
+    @Test
+    void groupByWorkKeyKeepsComicsAndNumberedTitlesSeparate() {
+        ActivityRow comic1 = edition(1, "9784000000001", "Comic", "Author", "2010-01",
+                GenreType.COMICS_GRAPHIC_NOVELS);
+        ActivityRow comic2 = edition(2, "9784000000002", "Comic", "Author", "2010-06",
+                GenreType.COMICS_GRAPHIC_NOVELS);
+        ActivityRow upper = edition(3, "9784000000003", "Novel (上)", "Author", "2011-01", GenreType.FICTION);
+        ActivityRow lower = edition(4, "9784000000004", "Novel (下)", "Author", "2011-02", GenreType.FICTION);
+
+        assertThat(BookDiscoveryService.groupByWorkKey(List.of(comic1, comic2, upper, lower))).hasSize(4);
+    }
+
+    @Test
+    void popularMergesEditionsCountsTheirReadersAndThoughtsAndFillsTheFreedSlot() {
+        ReadingRepository readingRepository = mock(ReadingRepository.class);
+        BookRepository bookRepository = mock(BookRepository.class);
+        PostRepository postRepository = mock(PostRepository.class);
+        Instant now = Instant.now();
+        List<ActivityRow> rows = new ArrayList<>();
+        rows.add(row(1, "9784000000001", "Title", "Author", 1, 1, BookStatusType.DONE, 5, now));
+        rows.add(row(2, "9784000000002", "Title", "Author", 2, 1, BookStatusType.DONE, 5, now));
+        rows.add(row(2, "9784000000002", "Title", "Author", 3, 2, BookStatusType.DONE, 4, now));
+        for (int i = 0; i < BookDiscoveryService.RANKING_LIMIT; i++) {
+            rows.add(row(100 + i, "X" + i, "Other " + i, "Author", 100 + i, 100 + i, BookStatusType.NONE, 0, now));
+        }
+        when(readingRepository.findActivityRows()).thenReturn(rows);
+        when(postRepository.findReadingIdsWithThoughts()).thenReturn(List.of(1, 3));
+        when(bookRepository.findAllById(any())).thenReturn(
+                rows.stream().map(r -> Book.builder().bookId(r.bookId()).build()).distinct().toList());
+        BookDiscoveryService service = new BookDiscoveryService(readingRepository, bookRepository, postRepository);
+
+        List<Book.Ranked> result = service.popular();
+
+        assertThat(result).hasSize(BookDiscoveryService.RANKING_LIMIT);
+        assertThat(result.get(0).readerCount()).isEqualTo(2);
+        assertThat(result.get(0).postCount()).isEqualTo(2);
+        assertThat(result.get(0).editionBookIds()).containsExactly(1, 2);
     }
 
     // ---- computeGroupStats ----
@@ -326,6 +384,12 @@ class BookDiscoveryServiceTest {
         assertThat(result.get(0).readerCount()).isEqualTo(3);
         assertThat(result.get(0).averageRating()).isEqualTo(5.0);
         assertThat(result.get(0).ratingCount()).isEqualTo(3);
+    }
+
+    private static ActivityRow edition(int bookId, String isbn, String title, String author, String publishedDate,
+            GenreType genre) {
+        return new ActivityRow(bookId, isbn, title, author, null, bookId, bookId, BookStatusType.DONE, 5, NOW,
+                publishedDate, genre);
     }
 
     private static ActivityRow row(int bookId, String isbn, String title, String author, int readingId, int userId,
