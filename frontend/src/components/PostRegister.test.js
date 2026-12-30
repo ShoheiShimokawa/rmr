@@ -1,10 +1,171 @@
-import { recentShelf } from "./PostRegister";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { PostRegister, recentShelf } from "./PostRegister";
+import UserContext from "./UserProvider";
+import { registerBook } from "../api/book";
+import { useReading, useReadingsByUser } from "../hooks/useReading";
+import { useReadingDraft, useReadingDrafts } from "../hooks/useReadingDraft";
+import { useMyHighlights } from "../hooks/useHighlight";
+
+jest.mock("../api/book", () => ({ registerBook: jest.fn() }));
+jest.mock("../hooks/useReading", () => ({
+  useReading: jest.fn(),
+  useReadingsByUser: jest.fn(),
+}));
+jest.mock("../hooks/useReadingDraft", () => ({
+  draftStatusLabel: () => "",
+  hasDraftContent: ({ rate, thoughts }) => !!rate || !!thoughts,
+  useReadingDraft: jest.fn(),
+  useReadingDrafts: jest.fn(),
+}));
+jest.mock("../hooks/useHighlight", () => ({ useMyHighlights: jest.fn() }));
+jest.mock("../hooks/NotifyProvider", () => ({
+  useNotify: () => ({ notify: () => {} }),
+}));
+jest.mock("framer-motion", () => ({
+  motion: { div: ({ children }) => <div>{children}</div> },
+}));
+jest.mock("./book/Book", () => ({ Book: () => null }));
+jest.mock("./book/BookArray", () => ({
+  BookArray: ({ books, handleSelect }) =>
+    books.map((r) => (
+      <button key={r.book.bookId} onClick={() => handleSelect(r)}>
+        {r.book.title}
+      </button>
+    )),
+}));
+jest.mock("./book/BookSearch", () => ({
+  BookSearch: ({ fromPost }) => (
+    <button onClick={() => fromPost({ title: "Sample Book" })}>pick from search</button>
+  ),
+}));
+jest.mock("./book/ReadingStatusChip", () => ({ ReadingStatusChip: () => null }));
+jest.mock("./highlight/RecordModeToggle", () => ({ RecordModeToggle: () => null }));
+jest.mock("./highlight/HighlightComposer", () => ({ HighlightComposer: () => null }));
+jest.mock("./highlight/HighlightList", () => ({ HighlightList: () => null }));
+jest.mock("./highlight/QuotePicker", () => ({ QuotePicker: () => null }));
+jest.mock("./highlight/QuotesIntroDialog", () => ({ QuotesIntroDialog: () => null }));
 
 const reading = (overrides) => ({
   readingId: 1,
   statusType: "NONE",
   book: { bookId: 1 },
   ...overrides,
+});
+
+describe("PostRegister", () => {
+  const FIRST_BOOK = "Search above to add your first book.";
+  const NEXT_BOOK = "上の検索から、次の本を記録できます";
+  const POSTED = "「Sample Book」を記録しました";
+
+  let registerReading;
+
+  const setReadings = (result) =>
+    useReadingsByUser.mockReturnValue({ data: [], isLoading: false, ...result });
+
+  beforeEach(() => {
+    window.scrollTo = jest.fn();
+    registerReading = jest.fn().mockResolvedValue({});
+    useReading.mockReturnValue({ registerReading });
+    useReadingDrafts.mockReturnValue({ data: [] });
+    useReadingDraft.mockReturnValue({ saveDraft: jest.fn(), deleteDraft: jest.fn() });
+    useMyHighlights.mockReturnValue({ data: [] });
+    registerBook.mockResolvedValue({ data: { bookId: 1, title: "Sample Book" } });
+    setReadings({});
+  });
+
+  const renderPage = () =>
+    render(
+      <UserContext.Provider value={{ user: { userId: 1, handle: "sample" } }}>
+        <MemoryRouter initialEntries={["/postRegister"]}>
+          <Routes>
+            <Route path="/postRegister" element={<PostRegister />} />
+            <Route path="/sample" element={<p>my page</p>} />
+          </Routes>
+        </MemoryRouter>
+      </UserContext.Provider>
+    );
+
+  const post = async () => {
+    // 入力欄の購読(effect)まで反映してから書き込む
+    await act(async () => {
+      fireEvent.click(screen.getByText("pick from search"));
+    });
+    fireEvent.change(screen.getByPlaceholderText("Share your thoughts or feelings!"), {
+      target: { value: "good" },
+    });
+    const button = screen.getByRole("button", { name: "Post" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+  };
+
+  test("投稿すると題名と「記録しました」を出し、最初の本の案内は出さない", async () => {
+    renderPage();
+
+    await post();
+
+    expect(await screen.findByText(POSTED)).toBeInTheDocument();
+    expect(screen.getByText(NEXT_BOOK)).toBeInTheDocument();
+    expect(screen.queryByText(FIRST_BOOK)).not.toBeInTheDocument();
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  test("「マイページで見る」で自分のページへ移る", async () => {
+    renderPage();
+    await post();
+
+    fireEvent.click(await screen.findByRole("button", { name: "マイページで見る" }));
+
+    expect(screen.getByText("my page")).toBeInTheDocument();
+  });
+
+  test("次の本を選ぶと、お知らせは消える", async () => {
+    renderPage();
+    await post();
+    await screen.findByText(POSTED);
+
+    fireEvent.click(screen.getByText("pick from search"));
+    fireEvent.click(await screen.findByRole("button", { name: "Back to your shelf" }));
+
+    expect(screen.queryByText(POSTED)).not.toBeInTheDocument();
+  });
+
+  test("投稿に失敗したら「記録しました」を出さず、書いた内容を残す", async () => {
+    registerReading.mockRejectedValue(new Error("Network Error"));
+    renderPage();
+
+    await post();
+
+    await waitFor(() => expect(registerReading).toHaveBeenCalled());
+    expect(await screen.findByRole("button", { name: "Post" })).toBeInTheDocument();
+    expect(screen.getByDisplayValue("good")).toBeInTheDocument();
+    expect(screen.queryByText(POSTED)).not.toBeInTheDocument();
+  });
+
+  test("本棚に1冊もなければ、最初の本の案内を出す", () => {
+    renderPage();
+
+    expect(screen.getByText(FIRST_BOOK)).toBeInTheDocument();
+  });
+
+  test("本がすべて投稿済みなら、次の本の案内を出す", () => {
+    setReadings({
+      data: [reading({ statusType: "DONE", rate: 4, thoughts: "" })],
+    });
+
+    renderPage();
+
+    expect(screen.getByText(NEXT_BOOK)).toBeInTheDocument();
+    expect(screen.queryByText(FIRST_BOOK)).not.toBeInTheDocument();
+  });
+
+  test("本棚を読み込めなければ、最初の本の案内を出さない", () => {
+    setReadings({ data: undefined, isError: true });
+
+    renderPage();
+
+    expect(screen.queryByText(FIRST_BOOK)).not.toBeInTheDocument();
+  });
 });
 
 describe("recentShelf", () => {
