@@ -44,4 +44,8 @@ export const EVENTS = Object.freeze({
   HIGHLIGHT_CREATE: "highlight_create",
   HIGHLIGHT_UPDATE: "highlight_update",
   HIGHLIGHT_DELETE: "highlight_delete",
+  SIGN_UP: "sign_up",
+  BOOK_SEARCH: "book_search",
+  BOOKSHELF_ADD: "bookshelf_add",
+  REVIEW_WRITE: "review_write",
 });
