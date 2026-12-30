@@ -36,11 +36,35 @@ import {
 import { ReadingRegister } from "../ReadingRegister";
 import ChangeCircleIcon from "@mui/icons-material/ChangeCircle";
 import { BookWithDesc } from "./BookWithDesc";
+import { OtherVolumes } from "./OtherVolumes";
 import { VisibilityNote } from "./VisibilityNote";
 import { PrimaryButton } from "../../ui/PrimaryButton";
 import { BookHighlightsSection } from "../highlight/BookHighlightsSection";
 
-export const BookDetail = ({ book, updated, visible = true }) => {
+const bookKey = (book) => book?.id ?? book?.isbn ?? book?.bookId;
+
+/** 本の詳細。ほかの巻を選ぶと、その巻の詳細に切り替わる。 */
+export const BookDetail = ({ book, ...props }) => {
+  const [selected, setSelected] = useState();
+  const origin = bookKey(book);
+  const shown = selected && selected.origin === origin ? selected.book : book;
+
+  return (
+    <BookDetailContent
+      key={bookKey(shown)}
+      {...props}
+      book={shown}
+      onSelectVolume={(volume) => setSelected({ origin, book: volume })}
+    />
+  );
+};
+
+const BookDetailContent = ({
+  book,
+  updated,
+  visible = true,
+  onSelectVolume,
+}) => {
   const [anchorEl, setAnchorEl] = useState(null);
   const [anchorAddEl, setAnchorAddEl] = useState(null);
   const [open, setOpen] = useState(false);
@@ -335,6 +359,7 @@ export const BookDetail = ({ book, updated, visible = true }) => {
         </div>
       </div>
       <Divider />
+      <OtherVolumes book={book} onSelect={onSelectVolume} />
       <div className="mt-2 mb-2">
         {loading ? (
           <div className="flex justify-center items-center min-h-[150px]">

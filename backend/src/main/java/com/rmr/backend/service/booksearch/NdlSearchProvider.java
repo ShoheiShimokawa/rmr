@@ -78,6 +78,7 @@ public class NdlSearchProvider implements BookSearchProvider {
 
     private static final int PAGE_SIZE = 40;
     private static final int HUNT_LIMIT = 150;
+    private static final int VOLUME_PAGE_SIZE = 100;
     /** 著者名クエリとみなす正規化後の最大文字数。これより長いクエリは書名とみなし creator 検索を省略する。 */
     private static final int MAX_AUTHOR_QUERY_LENGTH = 12;
     private static final long PERMIT_WAIT_MILLIS = 3000;
@@ -151,6 +152,19 @@ public class NdlSearchProvider implements BookSearchProvider {
                 .toList();
     }
 
+    @Override
+    public List<BookSearchResult> searchVolumes(String title, String author, Duration budget) {
+        if (!StringUtils.hasText(title) || !StringUtils.hasText(author)) {
+            return List.of();
+        }
+        String creator = JapaneseTextUtils.containsJapanese(author) ? author.replaceAll("\\s+", "") : author;
+        String cql = "title=\"" + escape(title) + "\" and creator=\"" + escape(creator) + "\" and dpid=jpro";
+        long deadline = System.nanoTime() + Math.min(budget.toNanos(), timeBudgetNanos);
+        SruPage page = fetchWithin(cql, VOLUME_PAGE_SIZE, 1, deadline)
+                .orElseThrow(() -> new ResourceAccessException("NDL Search did not respond within the time budget"));
+        return dedupe(page.records()).stream().map(this::toResult).toList();
+    }
+
     /**
      * 残り時間の範囲内で問い合わせる。時間切れなら空を返し、進行中のHTTP呼び出しは
      * 自身のタイムアウトまでバックグラウンドで終了させる(結果は捨てる)。
@@ -180,8 +194,11 @@ public class NdlSearchProvider implements BookSearchProvider {
 
     /** NDLサーチのCQLは and/or の混在と丸括弧に対応していないため、"項目=値 and dpid=jpro" の形に限定する。 */
     private String cql(String field, String query) {
-        String escaped = query.replace("\"", "\\\"");
-        return field + "=\"" + escaped + "\" and dpid=jpro";
+        return field + "=\"" + escape(query) + "\" and dpid=jpro";
+    }
+
+    private static String escape(String value) {
+        return value.replace("\"", "\\\"");
     }
 
     private SruPage fetch(String cql, int maximumRecords, int startRecord) {

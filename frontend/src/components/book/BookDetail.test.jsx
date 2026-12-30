@@ -35,6 +35,7 @@ jest.mock("../highlight/BookHighlightsSection", () => ({
   BookHighlightsSection: () => null,
 }));
 jest.mock("./BookWithDesc", () => ({ BookWithDesc: () => null }));
+jest.mock("./OtherVolumes", () => ({ OtherVolumes: () => null }));
 
 const JA = "本棚・星・感想は、プロフィールなどで誰でも見られます";
 const EN =
