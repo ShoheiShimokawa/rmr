@@ -1,4 +1,4 @@
-import { sortByLanguagePreference } from "./BookSearch";
+import { sortByLanguagePreference, sortSearchResults } from "./BookSearch";
 
 const book = (sourceId, language) => ({ sourceId, language });
 
@@ -39,5 +39,89 @@ describe("sortByLanguagePreference", () => {
 
   test("空配列を渡してもエラーにならない", () => {
     expect(sortByLanguagePreference([], "ja")).toEqual([]);
+  });
+});
+
+describe("sortSearchResults", () => {
+  const result = (sourceId, title, author, thumbnail, language = "ja") => ({
+    sourceId,
+    title,
+    author,
+    thumbnail,
+    language,
+  });
+  const cover = "https://example.com/cover.jpg";
+  const ids = (items) => items.map((b) => b.sourceId);
+
+  test("書名が合う本を先に、その中では表紙と著者名がそろった本を先に並べる", () => {
+    const items = [
+      result("bare", "星の旅", undefined, undefined),
+      result("magazine-1", "月刊誌 1月号", "編集部", cover),
+      result("magazine-2", "月刊誌 2月号", "編集部", cover),
+      result("magazine-3", "月刊誌 3月号", "編集部", cover),
+      result("no-cover", "星の旅 下", "見本著者", null),
+      result("no-author", "星の旅 外伝", "", cover),
+      result("full", "星の旅 上", "見本著者", cover),
+    ];
+
+    expect(ids(sortSearchResults(items, "ja", "星の旅"))).toEqual([
+      "full",
+      "bare",
+      "no-cover",
+      "no-author",
+      "magazine-1",
+      "magazine-2",
+      "magazine-3",
+    ]);
+  });
+
+  test("記号、空白、全角と半角、大文字と小文字の違いを無視する", () => {
+    const items = [
+      result("other", "別の本", "別の著者", cover),
+      result("kana", "ハリー・ポッター", "見本著者", cover),
+      result("latin", "ＡＢＣ: Guide", "見本著者", cover),
+    ];
+
+    expect(ids(sortSearchResults(items, "ja", "ハリーポッター"))[0]).toBe("kana");
+    expect(ids(sortSearchResults(items, "ja", "ﾊﾘｰﾎﾟｯﾀｰ"))[0]).toBe("kana");
+    expect(ids(sortSearchResults(items, "ja", "abcguide"))[0]).toBe("latin");
+  });
+
+  test("空白で区切った言葉は、すべて書名か著者名に含まれる本を合う本とする", () => {
+    const items = [
+      result("title-only", "星の旅", "別の著者", cover),
+      result("both", "星の旅", "見本 太郎", cover),
+    ];
+
+    expect(ids(sortSearchResults(items, "ja", "星の旅　見本太郎"))).toEqual([
+      "both",
+      "title-only",
+    ]);
+  });
+
+  test("言語の一致を、検索の言葉の一致より優先する", () => {
+    const items = [
+      result("en-match", "星の旅", "見本著者", cover, "en"),
+      result("ja-other", "別の本", "見本著者", cover),
+    ];
+
+    expect(ids(sortSearchResults(items, "ja", "星の旅"))).toEqual([
+      "ja-other",
+      "en-match",
+    ]);
+  });
+
+  test("検索の言葉が記号だけのときは言語だけで並べる", () => {
+    const items = [
+      result("en", "A", "B", cover, "en"),
+      result("ja-bare", "星", undefined, undefined),
+      result("ja-full", "旅", "見本著者", cover),
+    ];
+
+    expect(ids(sortSearchResults(items, "ja", "・!?"))).toEqual([
+      "ja-bare",
+      "ja-full",
+      "en",
+    ]);
   });
 });

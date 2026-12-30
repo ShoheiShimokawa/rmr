@@ -77,6 +77,32 @@ export const sortByLanguagePreference = (items, preferredLanguage) => {
   return [...items].sort((a, b) => score(a) - score(b));
 };
 
+/** 全角と半角、大文字と小文字をそろえ、記号と空白を取り除く。 */
+const normalizeForMatch = (text) =>
+  (text || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}\s]/gu, "");
+
+/**
+ * 検索結果を、優先言語の本、その中で検索の言葉がすべて書名か著者名に含まれる本、
+ * さらにその中で表紙と著者名がそろった本の順に並べ替える。同順位は元の順序を保つ。
+ */
+export const sortSearchResults = (items, preferredLanguage, query) => {
+  const words = query.split(/\s+/).map(normalizeForMatch).filter(Boolean);
+  const score = (item) => {
+    const title = normalizeForMatch(item.title);
+    const author = normalizeForMatch(item.author);
+    const matches =
+      words.length > 0 &&
+      words.every((word) => title.includes(word) || author.includes(word));
+    if (!matches) return 2;
+    return item.thumbnail && author ? 0 : 1;
+  };
+  const byQuery = [...items].sort((a, b) => score(a) - score(b));
+  return sortByLanguagePreference(byQuery, preferredLanguage);
+};
+
 /**
  * 本の検索窓と結果一覧。embeddedを渡すと見出しを省き、幅いっぱいに広がる
  * (PostRegisterへの埋め込み用)。onResultsChangeで検索結果を表示中かどうかを
@@ -148,7 +174,7 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
       setLoading(true);
       const result = await findBooks(searchQuery, country, langRestrict);
       const items = result.data.items || [];
-      setBooks(sortByLanguagePreference(items, langRestrict));
+      setBooks(sortSearchResults(items, langRestrict, searchQuery));
       setIniSearch(true);
     } catch (error) {
       notify("Failed to search books.", "error");
