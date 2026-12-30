@@ -40,8 +40,10 @@ import { VisibilityNote } from "./VisibilityNote";
 import { RelatedComments, hasThoughts } from "./RelatedComments";
 import { PrimaryButton } from "../../ui/PrimaryButton";
 import { BookHighlightsSection } from "../highlight/BookHighlightsSection";
+import { useFilledBook } from "../../hooks/useFilledBook";
 
-export const BookDetail = ({ book, updated, visible = true }) => {
+export const BookDetail = ({ book: original, updated, visible = true }) => {
+  const { book, ref: bookRef } = useFilledBook(original);
   const [anchorEl, setAnchorEl] = useState(null);
   const [anchorAddEl, setAnchorAddEl] = useState(null);
   const [open, setOpen] = useState(false);
@@ -267,7 +269,7 @@ export const BookDetail = ({ book, updated, visible = true }) => {
   };
 
   return (
-    <div>
+    <div ref={bookRef}>
       {showLoginDialog && <LoginDialog />}
       <CustomDialog
         open={openRegister}

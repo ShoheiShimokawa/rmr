@@ -101,6 +101,11 @@ export const SearchResultCard = ({
                     </div>
                     <div className="text-sm">
                       <div className="font-soft">{edition.title}</div>
+                      {edition.author && (
+                        <div className="text-zinc-500 dark:text-zinc-300 mt-1 text-xs font-soft">
+                          {edition.author}
+                        </div>
+                      )}
                       <VolumeAndYear book={edition} />
                       <div className="mt-1 font-soft">{judgeRead(edition)}</div>
                       <CommentCount count={postCounts.get(edition.sourceId)} />
