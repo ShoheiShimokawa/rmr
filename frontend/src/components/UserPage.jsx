@@ -7,12 +7,26 @@ import { useContext } from "react";
 import UserContext from "./UserProvider";
 import { getByHandle } from "../api/account";
 import { useState, useEffect, useCallback } from "react";
-import { Divider, Tabs, Tab, Box, CircularProgress } from "@mui/material";
-import DescriptionRoundedIcon from "@mui/icons-material/DescriptionRounded";
+import {
+  Divider,
+  Tabs,
+  Tab,
+  Box,
+  CircularProgress,
+  Alert,
+  Button,
+} from "@mui/material";
+import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
+import DescriptionRoundedIcon from"@mui/icons-material/DescriptionRounded";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import { RiBookShelfFill, RiBookShelfLine } from "react-icons/ri";
 import { BsChatSquareQuote, BsChatSquareQuoteFill } from "react-icons/bs";
-import { useParams, useSearchParams } from "react-router-dom";
+import {
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { useNotify } from "../hooks/NotifyProvider";
 import { motion } from "framer-motion";
 import { Helmet } from "react-helmet-async";
@@ -22,13 +36,25 @@ export const UserPage = () => {
   const { handle } = useParams();
   const [searchParams] = useSearchParams();
   const [account, setAccount] = useState();
-  const { user } = useContext(UserContext);
+  const session = useContext(UserContext);
+  const { user } = session;
+  const location = useLocation();
+  const navigate = useNavigate();
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(false);
   const [goodPostIds, setGoodPostIds] = useState([]);
   const { notify } = useNotify();
   // Quotesは本人だけの引用なので、他人のプロフィールではタブごと出さない。
   const isOwner = !!user && user.handle === handle;
+  // 本人が、ログインしていない人に見える表示を確かめている状態
+  const isPublicView = isOwner && !!location.state?.publicView;
+
+  const showPublicView = () => {
+    navigate(
+      { pathname: location.pathname, search: location.search },
+      { state: { publicView: true } }
+    );
+  };
 
   const find = useCallback(async () => {
     try {
@@ -112,7 +138,7 @@ export const UserPage = () => {
       content: postsContent,
     },
     // Quotesは本人だけの引用なので、自分のプロフィールを見ているときだけタブに出す。
-    ...(isOwner
+    ...(isOwner && !isPublicView
       ? [
           {
             key: "highlights",
@@ -133,6 +159,7 @@ export const UserPage = () => {
   const handleTabChange = (event, newIndex) => {
     setTabIndex(newIndex);
   };
+  const activeIndex = tabIndex < tabDefs.length ? tabIndex : 0;
 
   return (
     <div>
@@ -169,35 +196,84 @@ export const UserPage = () => {
             p: 2,
           }}
         >
-          {account && <Profile userId={account.userId} />}
-          <Divider />
-          <Tabs
-            value={tabIndex}
-            onChange={handleTabChange}
-            className="mb-4"
-            textColor="inherit"
-            TabIndicatorProps={{ style: { backgroundColor: "currentColor" } }}
+          {isPublicView ? (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              <div className="font-soft">
+                ログインしていない人に見える画面です。本棚は
+                Shelf、星と感想は Posts で確かめられます。Quotes
+                タブはほかの人には出ません
+              </div>
+              <Button
+                size="small"
+                variant="outlined"
+                color="inherit"
+                sx={{ mt: 1 }}
+                onClick={() => navigate(-1)}
+              >
+                自分の表示に戻る
+              </Button>
+            </Alert>
+          ) : (
+            isOwner &&
+            account && (
+              <div className="flex justify-end mb-2">
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<VisibilityOutlinedIcon />}
+                  onClick={showPublicView}
+                  sx={{
+                    textTransform: "none",
+                    color: "text.secondary",
+                    borderColor: "text.secondary",
+                    fontWeight: "bold",
+                  }}
+                >
+                  ほかの人からの見え方
+                </Button>
+              </div>
+            )
+          )}
+          <UserContext.Provider
+            value={isPublicView ? { ...session, user: null } : session}
           >
-            {tabDefs.map((tab, index) => (
-              <Tab
-                key={tab.key}
-                icon={index === tabIndex ? tab.iconFilled : tab.iconOutlined}
-                iconPosition="start"
-                label={tab.label}
-                sx={{
-                  textTransform: "none",
-                  fontWeight: "bold",
-                  fontFamily: "'Nunito sans'",
-                  minHeight: 48,
+            {/* 表示を切り替えたら、開いている窓などの状態を引き継がない */}
+            <div key={isPublicView ? "public" : "own"}>
+              {account && <Profile userId={account.userId} />}
+              <Divider />
+              <Tabs
+                value={activeIndex}
+                onChange={handleTabChange}
+                className="mb-4"
+                textColor="inherit"
+                TabIndicatorProps={{
+                  style: { backgroundColor: "currentColor" },
                 }}
-              />
-            ))}
-          </Tabs>
-          {tabDefs.map((tab, index) => (
-            <TabPanel key={tab.key} value={tabIndex} index={index}>
-              {tab.content}
-            </TabPanel>
-          ))}
+              >
+                {tabDefs.map((tab, index) => (
+                  <Tab
+                    key={tab.key}
+                    icon={
+                      index === activeIndex ? tab.iconFilled : tab.iconOutlined
+                    }
+                    iconPosition="start"
+                    label={tab.label}
+                    sx={{
+                      textTransform: "none",
+                      fontWeight: "bold",
+                      fontFamily: "'Nunito sans'",
+                      minHeight: 48,
+                    }}
+                  />
+                ))}
+              </Tabs>
+              {tabDefs.map((tab, index) => (
+                <TabPanel key={tab.key} value={activeIndex} index={index}>
+                  {tab.content}
+                </TabPanel>
+              ))}
+            </div>
+          </UserContext.Provider>
         </Box>
       </motion.div>
     </div>
