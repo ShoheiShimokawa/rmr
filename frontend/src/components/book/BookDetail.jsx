@@ -41,7 +41,12 @@ import { RelatedComments, hasThoughts } from "./RelatedComments";
 import { PrimaryButton } from "../../ui/PrimaryButton";
 import { BookHighlightsSection } from "../highlight/BookHighlightsSection";
 
-export const BookDetail = ({ book, updated, visible = true }) => {
+export const BookDetail = ({
+  book,
+  updated,
+  visible = true,
+  editionBookIds,
+}) => {
   const [anchorEl, setAnchorEl] = useState(null);
   const [anchorAddEl, setAnchorAddEl] = useState(null);
   const [open, setOpen] = useState(false);
@@ -669,9 +674,16 @@ export const BookDetail = ({ book, updated, visible = true }) => {
           no comments yet.
         </div>
       )}
-      {!loading && !isPostsError && book.author && !posts.some(hasThoughts) && (
-        <RelatedComments book={book} />
-      )}
+      {!loading &&
+        !isPostsError &&
+        (editionBookIds?.length > 1 ||
+          (book.author && !posts.some(hasThoughts))) && (
+          <RelatedComments
+            book={book}
+            editionBookIds={editionBookIds}
+            shownPostIds={posts.map((post) => post.postId)}
+          />
+        )}
     </div>
   );
 };

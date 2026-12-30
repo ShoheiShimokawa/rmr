@@ -26,7 +26,8 @@ public interface ReadingRepository extends JpaRepository<Reading, Integer> {
 
     /** ランキング計算用の列だけを取得する(統計目的でエンティティをロードしない)。INVALIDは除く。 */
     @Query("SELECT b.bookId, b.isbn, b.title, b.author, b.thumbnail, r.readingId, r.user.userId, r.statusType, r.rate, "
-            + "r.registerDate, r.updateDate, r.toReadDate, r.readingDate, r.readDate "
+            + "r.registerDate, r.updateDate, r.toReadDate, r.readingDate, r.readDate, "
+            + "b.publishedDate, b.genre "
             + "FROM Reading r JOIN r.book b WHERE r.statusType <> :invalid")
     List<Object[]> findActivityRowsRaw(@Param("invalid") BookStatusType invalid);
 

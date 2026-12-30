@@ -21,6 +21,7 @@ import com.rmr.backend.context.ReadingRepository;
 import com.rmr.backend.model.Reading.Analytics;
 import com.rmr.backend.model.Reading.RegisterReading;
 import com.rmr.backend.type.BookStatusType;
+import com.rmr.backend.type.GenreType;
 import com.rmr.backend.type.LargeGenreType;
 
 class ReadingTest {
@@ -233,7 +234,7 @@ class ReadingTest {
 		Instant registerDate = Instant.parse("2026-01-01T00:00:00Z");
 		Instant updateDate = Instant.parse("2026-04-01T00:00:00Z");
 		Object[] row = { 1, "9784000000001", "Title", "Author", "thumb.jpg", 10, 2, BookStatusType.DONE, 5,
-				registerDate, updateDate, null, null, null };
+				registerDate, updateDate, null, null, null, "2016-07", GenreType.FICTION };
 
 		Reading.ActivityRow activityRow = Reading.ActivityRow.fromRow(row);
 
@@ -247,5 +248,7 @@ class ReadingTest {
 		assertThat(activityRow.statusType()).isEqualTo(BookStatusType.DONE);
 		assertThat(activityRow.rate()).isEqualTo(5);
 		assertThat(activityRow.lastActivityAt()).isEqualTo(updateDate);
+		assertThat(activityRow.publishedDate()).isEqualTo("2016-07");
+		assertThat(activityRow.genre()).isEqualTo(GenreType.FICTION);
 	}
 }
