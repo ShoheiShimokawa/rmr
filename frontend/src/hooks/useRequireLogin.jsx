@@ -25,7 +25,7 @@ export const useRequireLogin = () => {
       onClose={closeLoginDialog}
       width="400px"
     >
-      <Login />
+      <Login updated={closeLoginDialog} />
     </CustomDialog>
   );
 
