@@ -37,6 +37,7 @@ import { ReadingRegister } from "../ReadingRegister";
 import ChangeCircleIcon from "@mui/icons-material/ChangeCircle";
 import { BookWithDesc } from "./BookWithDesc";
 import { VisibilityNote } from "./VisibilityNote";
+import { RelatedComments, hasThoughts } from "./RelatedComments";
 import { PrimaryButton } from "../../ui/PrimaryButton";
 import { BookHighlightsSection } from "../highlight/BookHighlightsSection";
 
@@ -667,6 +668,9 @@ export const BookDetail = ({ book, updated, visible = true }) => {
         <div className="mt-2 flex justify-center text-stone-600 dark:text-stone-300 text-sm font-soft">
           no comments yet.
         </div>
+      )}
+      {!loading && !isPostsError && book.author && !posts.some(hasThoughts) && (
+        <RelatedComments book={book} />
       )}
     </div>
   );
