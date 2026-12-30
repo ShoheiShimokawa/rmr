@@ -5,12 +5,17 @@ import UserContext from "../UserProvider";
 import { findBooks } from "../../api/book";
 import { Paper, CircularProgress } from "@mui/material";
 import { Book } from "./Book";
-import { isBlank, toBookFromSearchResult } from "../../util";
+import {
+  formatVolumeAndYear,
+  isBlank,
+  toBookFromSearchResult,
+} from "../../util";
 import InputBase from "@mui/material/InputBase";
 import IconButton from "@mui/material/IconButton";
 import SearchIcon from "@mui/icons-material/Search";
 import CloseIcon from "@mui/icons-material/Close";
 import { useReadingsByUser } from "../../hooks/useReading";
+import { usePostCounts } from "../../hooks/usePost";
 import { BookDetail } from "./BookDetail";
 import { CustomDialog } from "../../ui/CustomDialog";
 import { motion } from "framer-motion";
@@ -113,6 +118,14 @@ export const sortSearchResults = (items, preferredLanguage, query) => {
   return sortByLanguagePreference(byQuery, preferredLanguage);
 };
 
+/** 感想の件数。0件や未取得のときは何も表示しない。 */
+const CommentCount = ({ count }) =>
+  count > 0 ? (
+    <div className="mt-1 text-xs font-soft text-zinc-500 dark:text-zinc-400">
+      {count === 1 ? "1 comment" : `${count} comments`}
+    </div>
+  ) : null;
+
 /**
  * 検索結果を、先に見せる本(検索の言葉に合い、著者名がある本)と、ほかの本に分ける。
  * 先に見せる本が無ければ、すべてを先に見せる。順序は保つ。
@@ -141,6 +154,7 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
   const [loading, setLoading] = useState(false);
   const { user } = useContext(UserContext);
   const { data: myReadings = [] } = useReadingsByUser(user?.userId);
+  const postCounts = usePostCounts(books);
   const [myReading, setMyReading] = useState();
   const [open, setOpen] = useState(false);
   const [iniSearch, setIniSearch] = useState(false);
@@ -305,7 +319,13 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
               <div className="text-zinc-500 dark:text-zinc-300 mt-2 text-sm font-soft">
                 {book.author || ""}
               </div>
+              {formatVolumeAndYear(book) && (
+                <div className="text-zinc-500 dark:text-zinc-400 mt-1 text-xs font-soft">
+                  {formatVolumeAndYear(book)}
+                </div>
+              )}
               <div className="mt-3 font-soft">{judgeRead(book)}</div>
+              <CommentCount count={postCounts.get(book.sourceId)} />
             </div>
           </div>
         </CardContent>

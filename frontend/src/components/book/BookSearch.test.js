@@ -12,6 +12,7 @@ import { useBookSuggestions } from "../../hooks/useBookSuggestions";
 
 jest.mock("../../api/book", () => ({ findBooks: jest.fn() }));
 jest.mock("../../hooks/useReading", () => ({ useReadingsByUser: jest.fn() }));
+jest.mock("../../hooks/usePost", () => ({ usePostCounts: () => new Map() }));
 jest.mock("../../hooks/useBookSuggestions", () => ({
   useBookSuggestions: jest.fn(),
 }));

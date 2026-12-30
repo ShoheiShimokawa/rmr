@@ -273,7 +273,14 @@ public class NdlSearchProvider implements BookSearchProvider {
                 statement,
                 publishedDate,
                 toLanguageCode(textOf(xpath, bibResource, "dcterms:language[1]")),
-                extractNdc(xpath, bibResource));
+                extractNdc(xpath, bibResource),
+                extractVolume(xpath, bibResource));
+    }
+
+    /** dcndl:volume の巻次を返す。読み(transcription)は含めない。 */
+    private String extractVolume(XPath xpath, Element bibResource) throws Exception {
+        String volume = textOf(xpath, bibResource, "dcndl:volume/rdf:Description/rdf:value");
+        return volume != null ? volume : textOf(xpath, bibResource, "dcndl:volume[not(*)]");
     }
 
     /** dcterms:subject の rdf:resource からNDC分類記号を取り出す。複数ある場合は新しい版(ndc10 > ndc9 ...)を優先する。 */
@@ -311,7 +318,8 @@ public class NdlSearchProvider implements BookSearchProvider {
                 null,   // thumbnail: 検索後に書影補完で設定する
                 record.publishedDate(),
                 NdcGenreMapper.toGenreLabel(record.ndc()),
-                record.language());
+                record.language(),
+                record.volume());
     }
 
     private double score(NdlRecord record, String normalizedQuery) {
@@ -443,7 +451,8 @@ public class NdlSearchProvider implements BookSearchProvider {
             String authorStatement,
             String publishedDate,
             String language,
-            String ndc) {
+            String ndc,
+            String volume) {
     }
 
     /** dcndlレスポンスで使われる名前空間prefixとURIの対応。 */
