@@ -4,12 +4,9 @@ import { useContext } from "react";
 import UserContext from "../UserProvider";
 import { findBooks } from "../../api/book";
 import { Paper, CircularProgress } from "@mui/material";
-import { Book } from "./Book";
-import {
-  formatVolumeAndYear,
-  isBlank,
-  toBookFromSearchResult,
-} from "../../util";
+import { SearchResultCard } from "./SearchResultCard";
+import { groupSearchResults } from "./bookGrouping";
+import { isBlank, toBookFromSearchResult } from "../../util";
 import InputBase from "@mui/material/InputBase";
 import IconButton from "@mui/material/IconButton";
 import SearchIcon from "@mui/icons-material/Search";
@@ -18,8 +15,7 @@ import { useReadingsByUser } from "../../hooks/useReading";
 import { usePostCounts } from "../../hooks/usePost";
 import { BookDetail } from "./BookDetail";
 import { CustomDialog } from "../../ui/CustomDialog";
-import { motion } from "framer-motion";
-import { Chip, Card, CardContent } from "@mui/material";
+import { Chip } from "@mui/material";
 import { useNotify } from "../../hooks/NotifyProvider";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useBookSuggestions } from "../../hooks/useBookSuggestions";
@@ -107,14 +103,6 @@ export const sortSearchResults = (items, preferredLanguage, query) => {
   const byQuery = [...items].sort((a, b) => score(a) - score(b));
   return sortByLanguagePreference(byQuery, preferredLanguage);
 };
-
-/** 感想の件数。0件や未取得のときは何も表示しない。 */
-const CommentCount = ({ count }) =>
-  count > 0 ? (
-    <div className="mt-1 text-xs font-soft text-zinc-500 dark:text-zinc-400">
-      {count === 1 ? "1 comment" : `${count} comments`}
-    </div>
-  ) : null;
 
 /**
  * 本の検索窓と結果一覧。embeddedを渡すと見出しを省き、幅いっぱいに広がる
@@ -384,48 +372,17 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
           <>
             {books && books.length >= 1 ? (
               <div className="container mx-auto space-y-2">
-                {books.map((book) => (
-                  <motion.div key={book.sourceId} whileTap={{ scale: 0.98 }}>
-                    <Card
-                      className="cursor-pointer"
-                      sx={{
-                        maxWidth: 800,
-                        transition: "0.3s ease",
-                        "&:hover": {
-                          filter: (theme) =>
-                            theme.palette.mode === "dark"
-                              ? "brightness(1.2)"
-                              : "brightness(0.9)",
-                        },
-                      }}
-                      onClick={() =>
-                        !fromPost ? handleOpenDetail(book) : fromPost(book)
-                      }
-                    >
-                      <CardContent>
-                        <div className="flex gap-6">
-                          <div className="flex-shrink-0">
-                            <Book src={book.thumbnail} />
-                          </div>
-                          <div className="ml-2 text-sm">
-                            <div className="font-soft">{book.title}</div>
-                            <div className="text-zinc-500 dark:text-zinc-300 mt-2 text-sm font-soft">
-                              {book.author || ""}
-                            </div>
-                            {formatVolumeAndYear(book) && (
-                              <div className="text-zinc-500 dark:text-zinc-400 mt-1 text-xs font-soft">
-                                {formatVolumeAndYear(book)}
-                              </div>
-                            )}
-                            <div className="mt-3 font-soft">
-                              {judgeRead(book)}
-                            </div>
-                            <CommentCount count={postCounts.get(book.sourceId)} />
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </motion.div>
+                {groupSearchResults(books).map(({ key, comic, editions }) => (
+                  <SearchResultCard
+                    key={key}
+                    comic={comic}
+                    editions={editions}
+                    judgeRead={judgeRead}
+                    postCounts={postCounts}
+                    onSelect={(book) =>
+                      !fromPost ? handleOpenDetail(book) : fromPost(book)
+                    }
+                  />
                 ))}
               </div>
             ) : (

@@ -16,6 +16,7 @@ package com.rmr.backend.service.booksearch;
  * @param genre        プロバイダ固有のジャンル/カテゴリ文字列
  * @param language     ISO 639-1言語コード
  * @param volume       巻次(例: "上")。取得できない場合はnull
+ * @param comic        漫画版と判定できた場合はtrue
  */
 public record BookSearchResult(
         String provider,
@@ -30,25 +31,26 @@ public record BookSearchResult(
         String publishedDate,
         String genre,
         String language,
-        String volume) {
+        String volume,
+        boolean comic) {
 
-    /** 巻の情報を持たない検索結果を作る。 */
+    /** 巻の情報を持たず、漫画版ではない検索結果を作る。 */
     public BookSearchResult(String provider, String sourceId, String isbn, String title, String titleKana,
             String author, String authorKana, String description, String thumbnail, String publishedDate,
             String genre, String language) {
         this(provider, sourceId, isbn, title, titleKana, author, authorKana,
-                description, thumbnail, publishedDate, genre, language, null);
+                description, thumbnail, publishedDate, genre, language, null, false);
     }
 
     /** サムネイルだけを差し替えた新しいインスタンスを返す(書影補完で使用)。 */
     public BookSearchResult withThumbnail(String newThumbnail) {
         return new BookSearchResult(provider, sourceId, isbn, title, titleKana, author, authorKana,
-                description, newThumbnail, publishedDate, genre, language, volume);
+                description, newThumbnail, publishedDate, genre, language, volume, comic);
     }
 
     /** 概要だけを差し替えた新しいインスタンスを返す(内容紹介の補完で使用)。 */
     public BookSearchResult withDescription(String newDescription) {
         return new BookSearchResult(provider, sourceId, isbn, title, titleKana, author, authorKana,
-                newDescription, thumbnail, publishedDate, genre, language, volume);
+                newDescription, thumbnail, publishedDate, genre, language, volume, comic);
     }
 }

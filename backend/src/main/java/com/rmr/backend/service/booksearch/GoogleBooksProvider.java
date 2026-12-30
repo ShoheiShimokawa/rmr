@@ -69,6 +69,7 @@ public class GoogleBooksProvider implements BookSearchProvider {
 
     private BookSearchResult toResult(JsonNode item) {
         JsonNode volumeInfo = item.path("volumeInfo");
+        String category = firstOrNull(volumeInfo.path("categories"));
         return new BookSearchResult(
                 PROVIDER_NAME,
                 textOrNull(item.path("id")),
@@ -80,8 +81,10 @@ public class GoogleBooksProvider implements BookSearchProvider {
                 textOrNull(volumeInfo.path("description")),
                 textOrNull(volumeInfo.path("imageLinks").path("thumbnail")),
                 textOrNull(volumeInfo.path("publishedDate")),
-                firstOrNull(volumeInfo.path("categories")),
-                textOrNull(volumeInfo.path("language")));
+                category,
+                textOrNull(volumeInfo.path("language")),
+                null,
+                ComicClassifier.fromGoogleCategory(category));
     }
 
     /** ISBN_13があればそれを、無ければISBN_10をISBN-13に変換して使う。どちらも無ければnull。 */

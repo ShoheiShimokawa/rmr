@@ -313,6 +313,16 @@ class NdlSearchProviderTest {
     }
 
     @Test
+    void marksComicAndKeepsItWhenThumbnailIsReplaced() {
+        BookSearchResult novel = searchWithVolume("");
+        BookSearchResult comic = searchWithVolume("<dc:creator>見本花子 漫画</dc:creator>")
+                .withThumbnail("https://example.com/cover.jpg");
+
+        assertEquals(false, novel.comic());
+        assertEquals(true, comic.comic());
+    }
+
+    @Test
     void longQuerySkipsCreatorSearch() {
         String partial = record("R100", "働いていると本が読めなくなる理由を考える", null, null, null, "978-4-00-000011-2", "2024", "jpn", "019");
         RestTemplate restTemplate = restTemplateAnswering(q -> {
