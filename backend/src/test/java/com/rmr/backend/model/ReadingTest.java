@@ -73,6 +73,57 @@ class ReadingTest {
 	}
 
 	@Test
+	void registerKeepsTheReadDateOfAFinishedReading() {
+		Instant readDate = Instant.parse("2026-02-01T00:00:00Z");
+		Reading existing = Reading.builder().readingId(10).book(book).user(user)
+				.statusType(BookStatusType.DONE).readDate(readDate).build();
+
+		Reading result = registerDone(existing);
+
+		assertThat(result.getReadDate()).isEqualTo(readDate);
+	}
+
+	@Test
+	void registerSetsANewReadDateWhenTheReadingBecomesFinished() {
+		Instant previous = Instant.parse("2026-02-01T00:00:00Z");
+		Reading existing = Reading.builder().readingId(10).book(book).user(user)
+				.statusType(BookStatusType.DOING).readDate(previous).build();
+
+		Reading result = registerDone(existing);
+
+		assertThat(result.getReadDate()).isAfter(previous);
+	}
+
+	@Test
+	void updateKeepsTheReadDateOfAFinishedReading() {
+		ReadingRepository rep = mock(ReadingRepository.class);
+		Instant readDate = Instant.parse("2026-02-01T00:00:00Z");
+		Reading existing = Reading.builder().readingId(10).book(book).user(user)
+				.statusType(BookStatusType.DONE).readDate(readDate).build();
+		when(rep.findById(10)).thenReturn(Optional.of(existing));
+		when(rep.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+		Reading result = Reading.update(rep,
+				new Reading.UpdateReading(10, "2", 1, 4, BookStatusType.DONE, "great", false));
+
+		assertThat(result.getReadDate()).isEqualTo(readDate);
+		assertThat(result.getThoughts()).isEqualTo("great");
+	}
+
+	private Reading registerDone(Reading existing) {
+		ReadingRepository rep = mock(ReadingRepository.class);
+		BookRepository bRep = mock(BookRepository.class);
+		AccountRepository aRep = mock(AccountRepository.class);
+		when(bRep.findById(1)).thenReturn(Optional.of(book));
+		when(aRep.findByUserId(2)).thenReturn(Optional.of(user));
+		when(rep.findByUserUserIdAndBookBookId(2, 1)).thenReturn(Optional.of(existing));
+		when(rep.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+		return Reading.register(rep, bRep, aRep, RegisterReading.builder()
+				.userId(2).bookId(1).rate(0).thoughts("").statusType(BookStatusType.DONE).build());
+	}
+
+	@Test
 	void analyticsAssignsReadDateToLocalMonthAndYearAccordingToZone() {
 		ZoneId zone = ZoneId.of("Asia/Tokyo");
 		Book fiction = Book.builder().bookId(1).largeGenre(LargeGenreType.FICTION).build();

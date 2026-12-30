@@ -133,15 +133,30 @@ export const BookDetail = ({ book, updated, visible = true }) => {
       notify("Failure add this book to your bookshelf.", "error");
     }
   };
+  // 読了として保存してから、感想の窓を開く
+  const completeReading = async (bookId) => {
+    await registerReading(
+      {
+        bookId,
+        userId: user.userId,
+        rate: 0,
+        thoughts: "",
+        description: "",
+        statusType: "DONE",
+      },
+      { sourceId: book.id }
+    );
+    updated && updated();
+    notify("Marked as completed.", "success");
+    handleRegister();
+  };
+
   const handleDoneReading = async () => {
-    if (!isLoggedIn()) return;
+    if (!isLoggedIn() || !myReading) return;
     try {
-      if (myReading) {
-        handleRegister();
-        updated && updated();
-      }
+      await completeReading(myReading.book.bookId);
     } catch (error) {
-      notify("Failure add this book to your bookshelf.", "error");
+      notify("Failed to mark as completed.", "error");
     }
   };
 
@@ -220,9 +235,9 @@ export const BookDetail = ({ book, updated, visible = true }) => {
       setIsSubmitting(true);
       const result = await registerBook(book);
       setBookForReading(result.data);
-      handleRegister();
+      await completeReading(result.data.bookId);
     } catch (error) {
-      notify("Failed. Please try again.", "error");
+      notify("Failed to mark as completed.", "error");
     } finally {
       setIsSubmitting(false);
     }
@@ -411,6 +426,7 @@ export const BookDetail = ({ book, updated, visible = true }) => {
                     <MenuItem
                       onClick={() => {
                         handleRegisterWithDone();
+                        handleClose();
                       }}
                     >
                       <ListItemIcon>
@@ -425,7 +441,7 @@ export const BookDetail = ({ book, updated, visible = true }) => {
                       <>
                         <MenuItem
                           onClick={() => {
-                            handleDoneReading();
+                            handleRegister();
                             handleClose();
                           }}
                         >
@@ -456,6 +472,7 @@ export const BookDetail = ({ book, updated, visible = true }) => {
                     <MenuItem
                       onClick={() => {
                         handleDoneReading();
+                        handleClose();
                       }}
                     >
                       <ListItemIcon>
@@ -492,6 +509,7 @@ export const BookDetail = ({ book, updated, visible = true }) => {
                     <MenuItem
                       onClick={() => {
                         handleDoneReading();
+                        handleClose();
                       }}
                     >
                       <ListItemIcon>
@@ -549,6 +567,7 @@ export const BookDetail = ({ book, updated, visible = true }) => {
                     <MenuItem
                       onClick={() => {
                         handleRegisterWithDone();
+                        handleCloseAdd();
                       }}
                     >
                       <ListItemIcon>

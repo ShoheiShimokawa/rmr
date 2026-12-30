@@ -65,7 +65,12 @@ public class ReadingService {
 				&& (!reading.getThoughts().equals("") || reading.getRate() != 0))
 				|| param.isRecommended()) {
 			Post.registerPost(pRep, rep, readingId, param.isRecommended());
-			ReadingDraft.delete(dRep, reading.getUser().getUserId(), reading.getBook().getBookId());
+			// 下書きは、感想の入力を含む登録のときだけ消す
+			if ((param.getRate() != null && param.getRate() != 0)
+					|| StringUtils.hasText(param.getThoughts())
+					|| param.isRecommended()) {
+				ReadingDraft.delete(dRep, reading.getUser().getUserId(), reading.getBook().getBookId());
+			}
 		}
 		return reading;
 	}
