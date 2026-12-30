@@ -61,6 +61,7 @@ export const useReading = () => {
     async (params, { sourceId } = {}) => {
       const result = await api.registerReading(params);
       queryClient.invalidateQueries({ queryKey: queryKeys.posts() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.postCountsAll() });
       queryClient.invalidateQueries({
         queryKey: queryKeys.readingsByBook(params.bookId),
       });
@@ -90,6 +91,7 @@ export const useReading = () => {
     async (params, { sourceId } = {}) => {
       const result = await api.updateReading(params);
       queryClient.invalidateQueries({ queryKey: queryKeys.posts() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.postCountsAll() });
       queryClient.invalidateQueries({
         queryKey: queryKeys.readingsByBook(params.bookId),
       });
@@ -133,6 +135,7 @@ export const useReading = () => {
   const deleteReading = useCallback(
     async (readingId, { bookId, userId } = {}) => {
       const result = await api.deleteReading(readingId);
+      queryClient.invalidateQueries({ queryKey: queryKeys.postCountsAll() });
       if (bookId) queryClient.invalidateQueries({ queryKey: queryKeys.readingsByBook(bookId) });
       if (userId) {
         queryClient.invalidateQueries({ queryKey: queryKeys.readingsByUser(userId) });

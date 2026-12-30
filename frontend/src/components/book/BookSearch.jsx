@@ -15,6 +15,7 @@ import IconButton from "@mui/material/IconButton";
 import SearchIcon from "@mui/icons-material/Search";
 import CloseIcon from "@mui/icons-material/Close";
 import { useReadingsByUser } from "../../hooks/useReading";
+import { usePostCounts } from "../../hooks/usePost";
 import { BookDetail } from "./BookDetail";
 import { CustomDialog } from "../../ui/CustomDialog";
 import { motion } from "framer-motion";
@@ -107,6 +108,14 @@ export const sortSearchResults = (items, preferredLanguage, query) => {
   return sortByLanguagePreference(byQuery, preferredLanguage);
 };
 
+/** 感想の件数。0件や未取得のときは何も表示しない。 */
+const CommentCount = ({ count }) =>
+  count > 0 ? (
+    <div className="mt-1 text-xs font-soft text-zinc-500 dark:text-zinc-400">
+      {count === 1 ? "1 comment" : `${count} comments`}
+    </div>
+  ) : null;
+
 /**
  * 本の検索窓と結果一覧。embeddedを渡すと見出しを省き、幅いっぱいに広がる
  * (PostRegisterへの埋め込み用)。onResultsChangeで検索結果を表示中かどうかを
@@ -120,6 +129,7 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
   const [loading, setLoading] = useState(false);
   const { user } = useContext(UserContext);
   const { data: myReadings = [] } = useReadingsByUser(user?.userId);
+  const postCounts = usePostCounts(books);
   const [myReading, setMyReading] = useState();
   const [open, setOpen] = useState(false);
   const [iniSearch, setIniSearch] = useState(false);
@@ -410,6 +420,7 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
                             <div className="mt-3 font-soft">
                               {judgeRead(book)}
                             </div>
+                            <CommentCount count={postCounts.get(book.sourceId)} />
                           </div>
                         </div>
                       </CardContent>
