@@ -1,7 +1,16 @@
 import { registerBook } from "../api/book";
-import { useContext, useEffect, useState, useCallback, useMemo, useRef } from "react";
-import { useSearchParams } from "react-router-dom";
-import { Box, CircularProgress, Divider, IconButton } from "@mui/material";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+} from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Alert, Box, CircularProgress, Divider, IconButton } from "@mui/material";
+import { PrimaryButton } from "../ui/PrimaryButton";
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import HelpOutlineRoundedIcon from "@mui/icons-material/HelpOutlineRounded";
 import { Book } from "./book/Book";
@@ -67,7 +76,10 @@ export const PostRegister = () => {
   const { notify } = useNotify();
   const { registerReading, deleteReading } = useReading();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [selectedBook, setSelectedBook] = useState(null);
+  // 直前に投稿した本の題名。次の本を選ぶまでお知らせに出す。
+  const [postedTitle, setPostedTitle] = useState(null);
   // Review/Quotesはここからワンタップで切り替える。初期タブは選んだ本の読書状態で決める。
   const [mode, setMode] = useState("review");
   const [showingSearchResults, setShowingSearchResults] = useState(false);
@@ -82,8 +94,11 @@ export const PostRegister = () => {
   const reviewRef = useRef(null);
   const [showQuotesIntro, setShowQuotesIntro] = useState(false);
 
-  const { data: readings = [], isLoading: loadingReadings } =
-    useReadingsByUser(userId);
+  const {
+    data: readings = [],
+    isLoading: loadingReadings,
+    isError: readingsFailed,
+  } = useReadingsByUser(userId);
   const { data: drafts = [], isLoading: loadingDrafts } =
     useReadingDrafts(userId);
   const { saveDraft, deleteDraft, status: draftStatus } =
@@ -91,6 +106,7 @@ export const PostRegister = () => {
   const { data: myHighlights = [] } = useMyHighlights();
 
   const shelf = useMemo(() => recentShelf(readings), [readings]);
+  const hasBooks = readings.some((r) => r.statusType !== "INVALID");
   const draftBookIds = useMemo(
     () => new Set(drafts.map((d) => d.book.bookId)),
     [drafts]
@@ -132,7 +148,12 @@ export const PostRegister = () => {
     setPendingStatus(null);
     setDiscardVersion(0);
     setMode("review");
+    if (selectedBookId) setPostedTitle(null);
   }, [selectedBookId]);
+
+  useLayoutEffect(() => {
+    if (postedTitle) window.scrollTo(0, 0);
+  }, [postedTitle]);
 
   // Quotesタブを開いたのが初めてなら、使い方ヒントを一度だけ自動で出す。
   useEffect(() => {
@@ -237,10 +258,11 @@ export const PostRegister = () => {
     [selectedBook, saveDraft]
   );
 
-  // 投稿完了・下書き破棄のどちらも、その本の下書きを消して選択を解除する
-  const clearDraftAndSelection = () => {
+  // 投稿が完了したら、その本の下書きを消して選択を解除し、お知らせを出す
+  const handlePosted = () => {
     if (selectedBook) {
       deleteDraft(selectedBook.bookId);
+      setPostedTitle(selectedBook.title);
     }
     setSelectedBook(null);
   };
@@ -274,9 +296,24 @@ export const PostRegister = () => {
         >
           {!selectedBook && (
             <>
-              <div className="text-2xl font-soft font-bold mb-3">
-                Record Your Reading ✍🏻
-              </div>
+              {postedTitle ? (
+                <Alert severity="success" sx={{ mb: 2 }}>
+                  <div lang="ja" className="font-soft font-bold break-words mb-2">
+                    「{postedTitle}」を記録しました
+                  </div>
+                  <PrimaryButton
+                    size="small"
+                    lang="ja"
+                    onClick={() => navigate(`/${user.handle}`)}
+                  >
+                    マイページで見る
+                  </PrimaryButton>
+                </Alert>
+              ) : (
+                <div className="text-2xl font-soft font-bold mb-3">
+                  Record Your Reading ✍🏻
+                </div>
+              )}
               <BookSearch
                 embedded
                 fromPost={handleBookFromSearch}
@@ -301,7 +338,11 @@ export const PostRegister = () => {
                         draftBookIds={draftBookIds}
                       />
                     </div>
-                  ) : (
+                  ) : postedTitle || hasBooks ? (
+                    <div lang="ja" className="ml-1 text-sm font-soft text-zinc-500 dark:text-zinc-400">
+                      上の検索から、次の本を記録できます
+                    </div>
+                  ) : readingsFailed ? null : (
                     <div className="ml-1 text-sm font-soft text-zinc-500 dark:text-zinc-400">
                       Search above to add your first book.
                     </div>
@@ -396,7 +437,7 @@ export const PostRegister = () => {
                       }
                     }
                     onDraftChange={handleDraftChange}
-                    updated={clearDraftAndSelection}
+                    updated={handlePosted}
                     draftStatusSlot={
                       <span
                         className={`font-soft text-zinc-500 dark:text-zinc-400 hover:no-underline ${draftStatus === "error" ? "text-red-500" : ""}`}
