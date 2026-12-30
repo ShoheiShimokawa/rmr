@@ -1,5 +1,6 @@
 import "./App.css";
 import { Community } from "./components/Community";
+import { WelcomeIntro } from "./components/WelcomeIntro";
 import { BookExplore } from "./components/book/BookExplore";
 import { PostRegister } from "./components/PostRegister";
 import { ReadingAnalytics } from "./components/analytics/ReadingAnalytics";
@@ -31,7 +32,15 @@ const MainContent = () => {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/book" element={<BookExplore />} />
-        <Route path="/" element={<Community />} />
+        <Route
+          path="/"
+          element={
+            <>
+              <WelcomeIntro />
+              <Community />
+            </>
+          }
+        />
         <Route path="/analytics" element={<ReadingAnalytics />} />
         <Route path="/information" element={<Information />} />
         <Route path="/postRegister" element={<PostRegister />} />

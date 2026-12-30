@@ -26,6 +26,7 @@ import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import { useRequireLogin } from "../hooks/useRequireLogin";
 import { useThemeMode } from "../hooks/ThemeModeProvider";
 import { IOSSwitch } from "../ui/IOSSwitch";
+import { PrimaryButton } from "../ui/PrimaryButton";
 import { motion } from "framer-motion";
 import {
   ListItemIcon,
@@ -167,6 +168,17 @@ export const Header = () => {
                   alignItems: "center",
                 }}
               >
+                {!user && (
+                  <motion.div whileTap={{ scale: 0.9 }}>
+                    <PrimaryButton
+                      size="small"
+                      onClick={handleLogin}
+                      sx={{ whiteSpace: "nowrap" }}
+                    >
+                      Log In
+                    </PrimaryButton>
+                  </motion.div>
+                )}
                 <motion.div className="hidden md:block" whileTap={{ scale: 0.9 }}>
                   <IconButton onClick={handlePostClick}>
                     <FaPenNib size="24px" />
