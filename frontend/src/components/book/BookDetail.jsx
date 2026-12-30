@@ -36,6 +36,7 @@ import {
 import { ReadingRegister } from "../ReadingRegister";
 import ChangeCircleIcon from "@mui/icons-material/ChangeCircle";
 import { BookWithDesc } from "./BookWithDesc";
+import { VisibilityNote } from "./VisibilityNote";
 import { PrimaryButton } from "../../ui/PrimaryButton";
 import { BookHighlightsSection } from "../highlight/BookHighlightsSection";
 
@@ -257,6 +258,7 @@ export const BookDetail = ({ book, updated, visible = true }) => {
         title="Review"
         onClose={handleCloseRegister}
       >
+        <VisibilityNote className="mb-2" />
         {loadingDrafts ? (
           <div className="flex justify-center items-center min-h-[150px]">
             <CircularProgress size={20} />
@@ -366,7 +368,8 @@ export const BookDetail = ({ book, updated, visible = true }) => {
                         </PrimaryButton>
                       </div>
                     </motion.div>
-                    <div className="text-sm text-zinc-700 dark:text-zinc-300 font-soft">
+                    <VisibilityNote className="my-1 text-center" />
+                    <div className="text-sm text-center text-zinc-700 dark:text-zinc-300 font-soft">
                       Not on your Bookshelf yet.
                     </div>
                   </div>
