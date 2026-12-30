@@ -1,5 +1,6 @@
-import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import { useQuery, useQueries, useQueryClient, useMutation } from "@tanstack/react-query";
 import {
+  getPostCounts,
   getGoodPostAll,
   getGooder,
   findPostByBookId,
@@ -47,6 +48,34 @@ export const usePostsByBook = (bookId, isbn) => {
     },
     enabled: !!bookId,
   });
+};
+
+const COUNT_CHUNK_SIZE = 20;
+
+/** 本の検索結果ごとの投稿(感想)件数を、sourceIdをキーにしたMapで返します。取得できた分だけ入る。 */
+export const usePostCounts = (searchResults) => {
+  const books = searchResults
+    .filter((book) => book.sourceId)
+    .map((book) => ({ id: book.sourceId, isbn: book.isbn || "" }));
+  const chunks = [];
+  for (let i = 0; i < books.length; i += COUNT_CHUNK_SIZE) {
+    chunks.push(books.slice(i, i + COUNT_CHUNK_SIZE));
+  }
+
+  const results = useQueries({
+    queries: chunks.map((chunk) => ({
+      queryKey: queryKeys.postCounts(chunk),
+      queryFn: async () => {
+        const result = await getPostCounts(chunk);
+        return result.data;
+      },
+      staleTime: SOCIAL_STALE_TIME,
+    })),
+  });
+
+  return new Map(
+    results.flatMap(({ data }) => (data || []).map(({ id, count }) => [id, count]))
+  );
 };
 
 /** 投稿にいいねします。 */

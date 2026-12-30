@@ -70,6 +70,20 @@ public class Post {
 		}).toList();
 	}
 
+	/** 本ごとの投稿件数を、指定された順に返します。一致条件はfindByBookIdOrIsbnと同じ。 */
+	public static List<BookPostCount> countByBooks(PostRepository rep, List<BookKey> books) {
+		List<String> ids = books.stream().map(BookKey::id).toList();
+		List<String> isbns = books.stream().map(BookKey::isbn).filter(isbn -> isbn != null).toList();
+		List<Object[]> rows = rep.countByBookIdsOrIsbns(ids, isbns);
+		return books.stream().map(book -> {
+			long count = rows.stream()
+					.filter(row -> book.id().equals(row[0]) || (book.isbn() != null && book.isbn().equals(row[1])))
+					.mapToLong(row -> (Long) row[2])
+					.sum();
+			return new BookPostCount(book.id(), count);
+		}).toList();
+	}
+
 	/** 感想をポストします。すでに同じ状態のreadingに紐づくポストが存在していたら更新します。 */
 	public static Post registerPost(PostRepository rep, ReadingRepository rRep, Integer readingId,boolean recommended) {
 		
@@ -171,6 +185,14 @@ public class Post {
 
 			return YearlyPostRecord.builder().date(yearMonth).posts(postCount).build();
 		}).toList();
+	}
+
+	/** 件数を数える対象の本。isbnが無ければnull。 */
+	public record BookKey(String id, String isbn) {
+	}
+
+	/** 本ごとの投稿件数 */
+	public record BookPostCount(String id, long count) {
 	}
 
 	/** 年間ポスト数 */

@@ -8,7 +8,17 @@ export const findPostByBookId = (id, isbn) => {
   return http.get("post/book/id", { params: { id, isbn } });
 };
 
-export const getPostAllByUser = (userId) => {
+/** booksは{id, isbn}の配列(最大20件)。idとisbnを本の順に繰り返して送る。 */
+export const getPostCounts = (books) => {
+  const params = new URLSearchParams();
+  books.forEach(({ id, isbn }) => {
+    params.append("id", id);
+    params.append("isbn", isbn || "");
+  });
+  return http.get("post/book/counts", { params });
+};
+
+export const getPostAllByUser =(userId) => {
   return http.get("post/user", { params: { userId } });
 };
 
