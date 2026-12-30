@@ -5,7 +5,11 @@ import UserContext from "../UserProvider";
 import { findBooks } from "../../api/book";
 import { Paper, CircularProgress } from "@mui/material";
 import { Book } from "./Book";
-import { isBlank, toBookFromSearchResult } from "../../util";
+import {
+  formatVolumeAndYear,
+  isBlank,
+  toBookFromSearchResult,
+} from "../../util";
 import InputBase from "@mui/material/InputBase";
 import IconButton from "@mui/material/IconButton";
 import SearchIcon from "@mui/icons-material/Search";
@@ -398,6 +402,11 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
                             <div className="text-zinc-500 dark:text-zinc-300 mt-2 text-sm font-soft">
                               {book.author || ""}
                             </div>
+                            {formatVolumeAndYear(book) && (
+                              <div className="text-zinc-500 dark:text-zinc-400 mt-1 text-xs font-soft">
+                                {formatVolumeAndYear(book)}
+                              </div>
+                            )}
                             <div className="mt-3 font-soft">
                               {judgeRead(book)}
                             </div>

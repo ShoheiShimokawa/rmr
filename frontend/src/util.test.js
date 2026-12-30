@@ -1,4 +1,29 @@
-import { formatDescription, toBookFromSearchResult } from "./util";
+import {
+  formatDescription,
+  formatVolumeAndYear,
+  toBookFromSearchResult,
+} from "./util";
+
+describe("formatVolumeAndYear", () => {
+  test("巻と発行年を並べる", () => {
+    expect(formatVolumeAndYear({ volume: "上", publishedDate: "2009" })).toBe(
+      "上 · 2009"
+    );
+  });
+
+  test("日付の形が違っても年だけにする", () => {
+    expect(formatVolumeAndYear({ publishedDate: "2009-05-29" })).toBe("2009");
+    expect(formatVolumeAndYear({ publishedDate: "2009.5" })).toBe("2009");
+  });
+
+  test("分かる方だけを出し、どちらも無ければ空文字", () => {
+    expect(formatVolumeAndYear({ volume: "下", publishedDate: null })).toBe(
+      "下"
+    );
+    expect(formatVolumeAndYear({ volume: null, publishedDate: null })).toBe("");
+    expect(formatVolumeAndYear({})).toBe("");
+  });
+});
 
 describe("formatDescription", () => {
   test("空・未定義の場合はそのまま返す", () => {
