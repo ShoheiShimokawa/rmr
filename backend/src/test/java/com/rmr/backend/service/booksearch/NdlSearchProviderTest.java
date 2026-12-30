@@ -278,6 +278,40 @@ class NdlSearchProviderTest {
         assertNull(result.genre());
     }
 
+    private BookSearchResult searchWithVolume(String volumeXml) {
+        String book = record("R120", "海辺のカフカ", null, null, null, null, "2002", "jpn", "913.6")
+                .replace("</dcndl:BibResource>", volumeXml + "</dcndl:BibResource>");
+        RestTemplate restTemplate = restTemplateAnswering(q -> envelope(1, book));
+        return provider(restTemplate).search("海辺のカフカ", new BookSearchContext(null, null)).get(0);
+    }
+
+    @Test
+    void readsVolumeValueWithoutTranscription() {
+        BookSearchResult result = searchWithVolume("<dcndl:volume><rdf:Description><rdf:value>上</rdf:value>"
+                + "<dcndl:transcription>ジョウ</dcndl:transcription></rdf:Description></dcndl:volume>");
+
+        assertEquals("上", result.volume());
+    }
+
+    @Test
+    void readsPlainTextVolume() {
+        assertEquals("1", searchWithVolume("<dcndl:volume>1</dcndl:volume>").volume());
+    }
+
+    @Test
+    void volumeIsNullWhenAbsent() {
+        assertNull(searchWithVolume("").volume());
+    }
+
+    @Test
+    void volumeIsKeptWhenThumbnailAndDescriptionAreReplaced() {
+        BookSearchResult result = searchWithVolume("<dcndl:volume>下</dcndl:volume>")
+                .withThumbnail("https://example.com/cover.jpg")
+                .withDescription("desc");
+
+        assertEquals("下", result.volume());
+    }
+
     @Test
     void longQuerySkipsCreatorSearch() {
         String partial = record("R100", "働いていると本が読めなくなる理由を考える", null, null, null, "978-4-00-000011-2", "2024", "jpn", "019");

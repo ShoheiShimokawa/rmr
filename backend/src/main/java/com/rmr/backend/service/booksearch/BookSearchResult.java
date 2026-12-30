@@ -15,6 +15,7 @@ package com.rmr.backend.service.booksearch;
  * @param publishedDate 出版日
  * @param genre        プロバイダ固有のジャンル/カテゴリ文字列
  * @param language     ISO 639-1言語コード
+ * @param volume       巻次(例: "上")。取得できない場合はnull
  */
 public record BookSearchResult(
         String provider,
@@ -28,17 +29,26 @@ public record BookSearchResult(
         String thumbnail,
         String publishedDate,
         String genre,
-        String language) {
+        String language,
+        String volume) {
+
+    /** 巻の情報を持たない検索結果を作る。 */
+    public BookSearchResult(String provider, String sourceId, String isbn, String title, String titleKana,
+            String author, String authorKana, String description, String thumbnail, String publishedDate,
+            String genre, String language) {
+        this(provider, sourceId, isbn, title, titleKana, author, authorKana,
+                description, thumbnail, publishedDate, genre, language, null);
+    }
 
     /** サムネイルだけを差し替えた新しいインスタンスを返す(書影補完で使用)。 */
     public BookSearchResult withThumbnail(String newThumbnail) {
         return new BookSearchResult(provider, sourceId, isbn, title, titleKana, author, authorKana,
-                description, newThumbnail, publishedDate, genre, language);
+                description, newThumbnail, publishedDate, genre, language, volume);
     }
 
     /** 概要だけを差し替えた新しいインスタンスを返す(内容紹介の補完で使用)。 */
     public BookSearchResult withDescription(String newDescription) {
         return new BookSearchResult(provider, sourceId, isbn, title, titleKana, author, authorKana,
-                newDescription, thumbnail, publishedDate, genre, language);
+                newDescription, thumbnail, publishedDate, genre, language, volume);
     }
 }

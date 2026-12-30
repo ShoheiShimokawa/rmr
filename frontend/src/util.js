@@ -116,6 +116,12 @@ export const toBookFromSearchResult = (result) => ({
   publishedDate: result.publishedDate,
 });
 
+/** 検索結果の巻と発行年を "上 · 2009" の形にする。どちらも無ければ空文字。 */
+export const formatVolumeAndYear = ({ volume, publishedDate }) => {
+  const year = publishedDate?.match(/\d{4}/)?.[0];
+  return [volume, year].filter(Boolean).join(" · ");
+};
+
 export const enumToGenre = (genre) => {
   switch (genre) {
     case "ARCHITECTURE":
