@@ -13,6 +13,7 @@ export const Book = ({ book, onClick, src, width, height, hasDraft }) => {
     resolvedSrc && !imageError ? (
       <Box
         component="img"
+        loading="lazy"
         src={resolvedSrc}
         alt={book?.title || ""}
         sx={{

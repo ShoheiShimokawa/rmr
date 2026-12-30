@@ -1,13 +1,15 @@
-import { useContext, useEffect } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { getPostAll } from "../api/post";
 import { Post } from "./Post";
-import { Skeleton, Box } from "@mui/material";
+import { Skeleton, Box, Button } from "@mui/material";
 import { useNotify } from "../hooks/NotifyProvider";
 import UserContext from "./UserProvider";
 import { Divider } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { useGoodPostIds } from "../hooks/usePost";
 import { queryKeys } from "../api/queryKeys";
+
+const PAGE_SIZE = 10;
 
 export const Community = () => {
   const { user } = useContext(UserContext);
@@ -42,6 +44,26 @@ export const Community = () => {
   }, [isPostsError, isGoodError, notify]);
 
   const isLoading = loadingPosts || (user && loadingGood);
+
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const hasMore = !isLoading && posts?.length > visibleCount;
+  const sentinelRef = useRef(null);
+
+  // 件数が増えるたびに監視し直し、下の端が画面の近くに残っていれば続けて足す
+  useEffect(() => {
+    if (!hasMore || !window.IntersectionObserver) return;
+    const observer = new window.IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleCount(visibleCount + PAGE_SIZE);
+        }
+      },
+      { rootMargin: "200px" }
+    );
+    observer.observe(sentinelRef.current);
+    return () => observer.disconnect();
+  }, [hasMore, visibleCount]);
+
   return (
     <div>
       <Box
@@ -74,12 +96,19 @@ export const Community = () => {
                 </div>
               ))
             : posts?.length > 0 &&
-              posts.map((post) => (
+              posts.slice(0, visibleCount).map((post) => (
                 <div key={post.postId}>
                   <Post post={post} visible={true} />
                   <Divider />
                 </div>
               ))}
+          {hasMore && (
+            <div ref={sentinelRef} className="flex justify-center pt-2">
+              <Button onClick={() => setVisibleCount(visibleCount + PAGE_SIZE)}>
+                Show more
+              </Button>
+            </div>
+          )}
         </div>
       </Box>
     </div>
