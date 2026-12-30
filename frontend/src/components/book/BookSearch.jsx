@@ -14,7 +14,9 @@ import { useReadingsByUser } from "../../hooks/useReading";
 import { BookDetail } from "./BookDetail";
 import { CustomDialog } from "../../ui/CustomDialog";
 import { motion } from "framer-motion";
-import { Chip, Card, CardContent } from "@mui/material";
+import { Button, Chip, Card, CardContent } from "@mui/material";
+import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useNotify } from "../../hooks/NotifyProvider";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useBookSuggestions } from "../../hooks/useBookSuggestions";
@@ -84,23 +86,44 @@ const normalizeForMatch = (text) =>
     .toLowerCase()
     .replace(/[\p{P}\p{S}\s]/gu, "");
 
+/** 検索の言葉がすべて書名か著者名に含まれるかを判定する関数を作る。 */
+const createQueryMatcher = (query) => {
+  const words = query.split(/\s+/).map(normalizeForMatch).filter(Boolean);
+  return (item) => {
+    const title = normalizeForMatch(item.title);
+    const author = normalizeForMatch(item.author);
+    return (
+      words.length > 0 &&
+      words.every((word) => title.includes(word) || author.includes(word))
+    );
+  };
+};
+
 /**
  * 検索結果を、優先言語の本、その中で検索の言葉がすべて書名か著者名に含まれる本、
  * さらにその中で表紙と著者名がそろった本の順に並べ替える。同順位は元の順序を保つ。
  */
 export const sortSearchResults = (items, preferredLanguage, query) => {
-  const words = query.split(/\s+/).map(normalizeForMatch).filter(Boolean);
+  const matches = createQueryMatcher(query);
   const score = (item) => {
-    const title = normalizeForMatch(item.title);
-    const author = normalizeForMatch(item.author);
-    const matches =
-      words.length > 0 &&
-      words.every((word) => title.includes(word) || author.includes(word));
-    if (!matches) return 2;
-    return item.thumbnail && author ? 0 : 1;
+    if (!matches(item)) return 2;
+    return item.thumbnail && normalizeForMatch(item.author) ? 0 : 1;
   };
   const byQuery = [...items].sort((a, b) => score(a) - score(b));
   return sortByLanguagePreference(byQuery, preferredLanguage);
+};
+
+/**
+ * 検索結果を、先に見せる本(検索の言葉に合い、著者名がある本)と、ほかの本に分ける。
+ * 先に見せる本が無ければ、すべてを先に見せる。順序は保つ。
+ */
+export const splitSearchResults = (items, query) => {
+  const matches = createQueryMatcher(query);
+  const isPrimary = (item) =>
+    matches(item) && !!normalizeForMatch(item.author);
+  const primary = items.filter(isPrimary);
+  if (primary.length === 0) return { primary: items, others: [] };
+  return { primary, others: items.filter((item) => !isPrimary(item)) };
 };
 
 /**
@@ -112,6 +135,8 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
   const [query, setQuery] = useState("");
   const { notify } = useNotify();
   const [books, setBooks] = useState([]);
+  const [searchedQuery, setSearchedQuery] = useState("");
+  const [showOthers, setShowOthers] = useState(false);
   const [selectedBook, setSelectedBook] = useState();
   const [loading, setLoading] = useState(false);
   const { user } = useContext(UserContext);
@@ -175,6 +200,8 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
       const result = await findBooks(searchQuery, country, langRestrict);
       const items = result.data.items || [];
       setBooks(sortSearchResults(items, langRestrict, searchQuery));
+      setSearchedQuery(searchQuery);
+      setShowOthers(false);
       setIniSearch(true);
     } catch (error) {
       notify("Failed to search books.", "error");
@@ -249,6 +276,42 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
     setSuggestOpen(false);
     setActiveSuggestionIndex(-1);
   };
+
+  const { primary, others } = splitSearchResults(books, searchedQuery);
+
+  const renderBook = (book) => (
+    <motion.div key={book.sourceId} whileTap={{ scale: 0.98 }}>
+      <Card
+        className="cursor-pointer"
+        sx={{
+          maxWidth: 800,
+          transition: "0.3s ease",
+          "&:hover": {
+            filter: (theme) =>
+              theme.palette.mode === "dark"
+                ? "brightness(1.2)"
+                : "brightness(0.9)",
+          },
+        }}
+        onClick={() => (!fromPost ? handleOpenDetail(book) : fromPost(book))}
+      >
+        <CardContent>
+          <div className="flex gap-6">
+            <div className="flex-shrink-0">
+              <Book src={book.thumbnail} />
+            </div>
+            <div className="ml-2 text-sm">
+              <div className="font-soft">{book.title}</div>
+              <div className="text-zinc-500 dark:text-zinc-300 mt-2 text-sm font-soft">
+                {book.author || ""}
+              </div>
+              <div className="mt-3 font-soft">{judgeRead(book)}</div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </motion.div>
+  );
 
   return (
     <div>
@@ -370,43 +433,24 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
           <>
             {books && books.length >= 1 ? (
               <div className="container mx-auto space-y-2">
-                {books.map((book) => (
-                  <motion.div key={book.sourceId} whileTap={{ scale: 0.98 }}>
-                    <Card
-                      className="cursor-pointer"
-                      sx={{
-                        maxWidth: 800,
-                        transition: "0.3s ease",
-                        "&:hover": {
-                          filter: (theme) =>
-                            theme.palette.mode === "dark"
-                              ? "brightness(1.2)"
-                              : "brightness(0.9)",
-                        },
-                      }}
-                      onClick={() =>
-                        !fromPost ? handleOpenDetail(book) : fromPost(book)
-                      }
-                    >
-                      <CardContent>
-                        <div className="flex gap-6">
-                          <div className="flex-shrink-0">
-                            <Book src={book.thumbnail} />
-                          </div>
-                          <div className="ml-2 text-sm">
-                            <div className="font-soft">{book.title}</div>
-                            <div className="text-zinc-500 dark:text-zinc-300 mt-2 text-sm font-soft">
-                              {book.author || ""}
-                            </div>
-                            <div className="mt-3 font-soft">
-                              {judgeRead(book)}
-                            </div>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </motion.div>
-                ))}
+                {primary.map(renderBook)}
+                {others.length > 0 && (
+                  <>
+                    <div className="flex justify-center">
+                      <Button
+                        lang="ja"
+                        aria-expanded={showOthers}
+                        endIcon={
+                          showOthers ? <ExpandLessIcon /> : <ExpandMoreIcon />
+                        }
+                        onClick={() => setShowOthers((v) => !v)}
+                      >
+                        ほかの結果を見る({others.length}件)
+                      </Button>
+                    </div>
+                    {showOthers && others.map(renderBook)}
+                  </>
+                )}
               </div>
             ) : (
               <div className="font-soft text-center text-sm text-zinc-600 dark:text-zinc-400">

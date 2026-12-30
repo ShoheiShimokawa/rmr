@@ -1,4 +1,28 @@
-import { sortByLanguagePreference, sortSearchResults } from "./BookSearch";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  BookSearch,
+  sortByLanguagePreference,
+  sortSearchResults,
+  splitSearchResults,
+} from "./BookSearch";
+import UserContext from "../UserProvider";
+import { findBooks } from "../../api/book";
+import { useReadingsByUser } from "../../hooks/useReading";
+import { useBookSuggestions } from "../../hooks/useBookSuggestions";
+
+jest.mock("../../api/book", () => ({ findBooks: jest.fn() }));
+jest.mock("../../hooks/useReading", () => ({ useReadingsByUser: jest.fn() }));
+jest.mock("../../hooks/useBookSuggestions", () => ({
+  useBookSuggestions: jest.fn(),
+}));
+jest.mock("../../hooks/NotifyProvider", () => ({
+  useNotify: () => ({ notify: () => {} }),
+}));
+jest.mock("framer-motion", () => ({
+  motion: { div: ({ children }) => <div>{children}</div> },
+}));
+jest.mock("./Book", () => ({ Book: () => null }));
+jest.mock("./BookDetail", () => ({ BookDetail: () => null }));
 
 const book = (sourceId, language) => ({ sourceId, language });
 
@@ -123,5 +147,116 @@ describe("sortSearchResults", () => {
       "ja-full",
       "en",
     ]);
+  });
+});
+
+describe("splitSearchResults", () => {
+  const result = (sourceId, title, author) => ({ sourceId, title, author });
+  const ids = (items) => items.map((b) => b.sourceId);
+
+  test("言葉が合い著者名もある本を先に、残りをほかの本に、順序を保って分ける", () => {
+    const items = [
+      result("no-author", "星の旅", undefined),
+      result("match-1", "星の旅 上", "見本著者"),
+      result("other", "月刊誌", "編集部"),
+      result("match-2", "星の旅 下", "見本著者"),
+    ];
+
+    const { primary, others } = splitSearchResults(items, "星の旅");
+
+    expect(ids(primary)).toEqual(["match-1", "match-2"]);
+    expect(ids(others)).toEqual(["no-author", "other"]);
+  });
+
+  test("先に見せる本が無ければ、すべてを先に見せる", () => {
+    const items = [
+      result("no-author", "星の旅", ""),
+      result("other", "月刊誌", "編集部"),
+    ];
+
+    const { primary, others } = splitSearchResults(items, "星の旅");
+
+    expect(ids(primary)).toEqual(["no-author", "other"]);
+    expect(others).toEqual([]);
+  });
+});
+
+describe("BookSearch の検索結果", () => {
+  const TOGGLE = /ほかの結果を見る/;
+  const result = (sourceId, title, author) => ({
+    sourceId,
+    title,
+    author,
+    language: "ja",
+  });
+  const items = [
+    result("match", "星の旅 上", "見本著者"),
+    result("bare", "星の旅", undefined),
+    result("magazine", "月刊誌", "編集部"),
+  ];
+
+  beforeEach(() => {
+    useReadingsByUser.mockReturnValue({ data: [] });
+    useBookSuggestions.mockReturnValue({ data: [] });
+    findBooks.mockResolvedValue({ data: { items } });
+  });
+
+  const search = (query) => {
+    fireEvent.change(
+      screen.getByPlaceholderText("Search books by title or author"),
+      { target: { value: query } }
+    );
+    fireEvent.click(screen.getByRole("button", { name: "search" }));
+  };
+
+  const renderSearch = () =>
+    render(
+      <UserContext.Provider value={{ user: null }}>
+        <BookSearch />
+      </UserContext.Provider>
+    );
+
+  test("ほかの結果は件数つきでまとめ、押すと開き、もう一度押すと閉じる", async () => {
+    renderSearch();
+    search("星の旅");
+
+    const toggle = await screen.findByRole("button", {
+      name: "ほかの結果を見る(2件)",
+    });
+    expect(screen.getByText("星の旅 上")).toBeInTheDocument();
+    expect(screen.queryByText("月刊誌")).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(screen.getByText("星の旅")).toBeInTheDocument();
+    expect(screen.getByText("月刊誌")).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(screen.queryByText("月刊誌")).not.toBeInTheDocument();
+  });
+
+  test("先に見せる本が無ければ全部出し、ボタンは出さない", async () => {
+    renderSearch();
+    search("海");
+
+    expect(await screen.findByText("月刊誌")).toBeInTheDocument();
+    expect(screen.getByText("星の旅 上")).toBeInTheDocument();
+    expect(screen.getByText("星の旅")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: TOGGLE })).not.toBeInTheDocument();
+  });
+
+  test("新しく検索すると、閉じた状態に戻る", async () => {
+    renderSearch();
+    search("星の旅");
+    fireEvent.click(await screen.findByRole("button", { name: TOGGLE }));
+
+    search("星の旅 上");
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: TOGGLE })).toHaveAttribute(
+        "aria-expanded",
+        "false"
+      )
+    );
+    expect(screen.queryByText("月刊誌")).not.toBeInTheDocument();
   });
 });
