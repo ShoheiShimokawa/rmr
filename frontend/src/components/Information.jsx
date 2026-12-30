@@ -1,5 +1,6 @@
 import XIcon from "@mui/icons-material/X";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";
+import { FeedbackForm } from "./FeedbackForm";
 
 export const Information = () => {
   return (
@@ -31,6 +32,7 @@ export const Information = () => {
       <div className="text-xl font-soft">
         And let others say, "I want to read your reads."
       </div>
+      <FeedbackForm />
       <div>
         <div className="font-soft mb-3 mt-5 text-3xl font-bold">
           Contact us here:
