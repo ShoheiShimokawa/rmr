@@ -1,13 +1,11 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { getPostAll } from "../api/post";
+import { useCommunityPosts } from "../hooks/useCommunityPosts";
 import { Post } from "./Post";
 import { Skeleton, Box, Button } from "@mui/material";
 import { useNotify } from "../hooks/NotifyProvider";
 import UserContext from "./UserProvider";
 import { Divider } from "@mui/material";
-import { useQuery } from "@tanstack/react-query";
 import { useGoodPostIds } from "../hooks/usePost";
-import { queryKeys } from "../api/queryKeys";
 
 const PAGE_SIZE = 10;
 
@@ -19,19 +17,7 @@ export const Community = () => {
     data: posts,
     isLoading: loadingPosts,
     isError: isPostsError,
-  } = useQuery({
-    queryKey: queryKeys.posts(),
-    queryFn: async () => {
-      const result = await getPostAll();
-      const sorted = result.data
-        .slice()
-        .sort((a, b) => new Date(b.registerDate) - new Date(a.registerDate));
-      return sorted.filter(
-        (post) =>
-          post.postType === "WITH_THOUGHTS" || post.postType === "RECOMMENDED"
-      );
-    },
-  });
+  } = useCommunityPosts();
 
   const { isLoading: loadingGood, isError: isGoodError } = useGoodPostIds(
     user?.userId
