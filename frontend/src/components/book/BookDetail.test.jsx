@@ -42,6 +42,7 @@ jest.mock("./RelatedComments", () => ({
   RelatedComments: () => <div>related comments</div>,
   hasThoughts: (post) => Boolean(post.reading?.thoughts?.trim()),
 }));
+jest.mock("./OtherVolumes", () => ({ OtherVolumes: () => null }));
 
 const JA = "本棚・星・感想は、プロフィールなどで誰でも見られます";
 const EN =
@@ -105,6 +106,20 @@ describe("BookDetail", () => {
     );
 
     expect(screen.queryByText("related comments") !== null).toBe(shown);
+  });
+
+  test("版が複数ある本は、この版に感想があっても関連する感想の欄を出す", () => {
+    usePostsByBook.mockReturnValue({
+      data: [{ postId: 1, reading: { thoughts: "good" } }],
+    });
+
+    render(
+      <UserContext.Provider value={{ user: null }}>
+        <BookDetail book={book} editionBookIds={[1, 2]} />
+      </UserContext.Provider>
+    );
+
+    expect(screen.getByText("related comments")).toBeInTheDocument();
   });
 
   test("未ログインでも、ボタンを押す前に公開範囲の説明が見える", () => {

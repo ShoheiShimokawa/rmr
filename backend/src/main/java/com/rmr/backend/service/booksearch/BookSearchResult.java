@@ -48,6 +48,12 @@ public record BookSearchResult(
                 description, newThumbnail, publishedDate, genre, language, volume, comic);
     }
 
+    /** 巻次だけを差し替えた新しいインスタンスを返す。 */
+    public BookSearchResult withVolume(String newVolume) {
+        return new BookSearchResult(provider, sourceId, isbn, title, titleKana, author, authorKana,
+                description, thumbnail, publishedDate, genre, language, newVolume, comic);
+    }
+
     /** 概要だけを差し替えた新しいインスタンスを返す(内容紹介の補完で使用)。 */
     public BookSearchResult withDescription(String newDescription) {
         return new BookSearchResult(provider, sourceId, isbn, title, titleKana, author, authorKana,

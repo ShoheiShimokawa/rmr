@@ -16,6 +16,13 @@ export const queryKeys = {
   analytics: (userId) => ["analytics", userId],
   bookSuggestions: (query) => ["bookSuggestions", query],
   bookVolumes: (title) => ["bookVolumes", title],
+  otherVolumes: ({ title, author, isbn, id }) => [
+    "otherVolumes",
+    title,
+    author,
+    isbn ?? null,
+    id ?? null,
+  ],
   topRatedBooks: () => ["topRatedBooks"],
   popularBooks: () => ["popularBooks"],
   // フォロー中の本はログインユーザーごとに内容が変わるため、キーにviewerIdを含める。

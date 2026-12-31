@@ -13,6 +13,14 @@ export const suggestBooks = (query, { signal } = {}) => {
   return http.get("books/suggest", { params: { query }, signal });
 };
 
+// 同じ作品のほかの巻を返す。
+export const getOtherVolumes = ({ title, author, isbn, id }, { signal } = {}) => {
+  return http.get("books/volumes", {
+    params: { title, author, isbn, id },
+    signal,
+  });
+};
+
 // ★とRecommendのベイズ平均で評価の高い本を返す。
 export const getTopRatedBooks = ({ signal } = {}) => {
   return http.get("books/top-rated", { signal });

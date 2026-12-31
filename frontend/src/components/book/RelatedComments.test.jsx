@@ -86,6 +86,31 @@ test("巻を調べられなければ、書名と発行年だけを出す", async
   expect(headings()).toEqual(["有頂天家族 · 2009"]);
 });
 
+test("まとめた版の感想は書名が違っても出し、表示済みの感想は除く", async () => {
+  getPostAll.mockResolvedValue({
+    data: [
+      post(1, "other edition", { bookId: 7, title: "別の表記" }),
+      post(2, "already shown", { bookId: 8, title: "有頂天家族 2" }),
+    ],
+  });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+
+  render(
+    <QueryClientProvider client={client}>
+      <RelatedComments
+        book={current}
+        editionBookIds={[7, 8]}
+        shownPostIds={[2]}
+      />
+    </QueryClientProvider>
+  );
+
+  expect(await screen.findByText("other edition")).toBeInTheDocument();
+  expect(screen.queryByText("already shown")).not.toBeInTheDocument();
+});
+
 test("シリーズに感想がなければ、何も出さない", async () => {
   getPostAll.mockResolvedValue({
     data: [post(1, "other", { title: "別の本" })],

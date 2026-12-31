@@ -25,10 +25,18 @@ const byVolume = (a, b) =>
   compareVolumes(a.volumes, b.volumes);
 
 /** 同じ本の別の版と、同じシリーズのほかの巻に付いた感想。 */
-export const RelatedComments = ({ book }) => {
+export const RelatedComments = ({
+  book,
+  editionBookIds = [],
+  shownPostIds = [],
+}) => {
   const { data: posts = [] } = useCommunityPosts();
   const related = posts.filter(
-    (post) => hasThoughts(post) && isSameSeries(book, post.reading.book)
+    (post) =>
+      hasThoughts(post) &&
+      !shownPostIds.includes(post.postId) &&
+      (editionBookIds.includes(post.reading.book.bookId) ||
+        isSameSeries(book, post.reading.book))
   );
 
   const needsSearch = related.some(

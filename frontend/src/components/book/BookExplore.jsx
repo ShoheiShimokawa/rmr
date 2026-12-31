@@ -20,15 +20,27 @@ export const BookExplore = () => {
   const [searching, setSearching] = useState(false);
   const [selectedBook, setSelectedBook] = useState(null);
   const [open, setOpen] = useState(false);
+  const [editionBookIds, setEditionBookIds] = useState();
 
   const { data: topRated = [], isLoading: loadingTopRated } = useTopRatedBooks();
   const { data: popular = [], isLoading: loadingPopular } = usePopularBooks();
   const { data: following = [], isLoading: loadingFollowing } = useFollowingBooks(user?.userId);
 
-  const handleSelect = (book) => {
+  const handleSelect = (book, ids) => {
     setSelectedBook(book);
+    setEditionBookIds(ids);
     setOpen(true);
   };
+
+  const selectRanked = (ranking) => (book) =>
+    handleSelect(
+      book,
+      ranking.find((ranked) => ranked.book.bookId === book.bookId)
+        ?.editionBookIds
+    );
+
+  const countLabel = (count, noun) =>
+    `${count} ${noun}${count === 1 ? "" : "s"}`;
 
   const topRatedSection = (loadingTopRated || topRated.length > 0) && (
     <BookRow
@@ -38,7 +50,7 @@ export const BookExplore = () => {
         key: ranked.book.bookId,
         book: ranked.book,
       }))}
-      onSelect={handleSelect}
+      onSelect={selectRanked(topRated)}
     />
   );
 
@@ -49,8 +61,12 @@ export const BookExplore = () => {
       items={popular.map((ranked) => ({
         key: ranked.book.bookId,
         book: ranked.book,
+        caption: [
+          countLabel(ranked.readerCount, "reader"),
+          countLabel(ranked.postCount ?? 0, "review"),
+        ].join(" · "),
       }))}
-      onSelect={handleSelect}
+      onSelect={selectRanked(popular)}
     />
   );
 
@@ -63,7 +79,7 @@ export const BookExplore = () => {
         key: activity.book.bookId,
         book: activity.book,
       }))}
-      onSelect={handleSelect}
+      onSelect={(book) => handleSelect(book)}
     />
   );
 
@@ -72,7 +88,7 @@ export const BookExplore = () => {
   return (
     <div>
       <CustomDialog open={open} title="detail" onClose={() => setOpen(false)}>
-        <BookDetail book={selectedBook} />
+        <BookDetail book={selectedBook} editionBookIds={editionBookIds} />
       </CustomDialog>
 
       <BookSearch onResultsChange={setSearching} />

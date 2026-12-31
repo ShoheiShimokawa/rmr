@@ -36,13 +36,39 @@ import {
 import { ReadingRegister } from "../ReadingRegister";
 import ChangeCircleIcon from "@mui/icons-material/ChangeCircle";
 import { BookWithDesc } from "./BookWithDesc";
+import { OtherVolumes } from "./OtherVolumes";
 import { VisibilityNote } from "./VisibilityNote";
 import { RelatedComments, hasThoughts } from "./RelatedComments";
 import { PrimaryButton } from "../../ui/PrimaryButton";
 import { BookHighlightsSection } from "../highlight/BookHighlightsSection";
 import { useFilledBook } from "../../hooks/useFilledBook";
 
-export const BookDetail = ({ book: original, updated, visible = true }) => {
+const bookKey = (book) => book?.id ?? book?.isbn ?? book?.bookId;
+
+/** 本の詳細。ほかの巻を選ぶと、その巻の詳細に切り替わる。 */
+export const BookDetail = ({ book, editionBookIds, ...props }) => {
+  const [selected, setSelected] = useState();
+  const origin = bookKey(book);
+  const shown = selected && selected.origin === origin ? selected.book : book;
+
+  return (
+    <BookDetailContent
+      key={bookKey(shown)}
+      {...props}
+      book={shown}
+      editionBookIds={bookKey(shown) === origin ? editionBookIds : undefined}
+      onSelectVolume={(volume) => setSelected({ origin, book: volume })}
+    />
+  );
+};
+
+const BookDetailContent = ({
+  book: original,
+  updated,
+  visible = true,
+  editionBookIds,
+  onSelectVolume,
+}) => {
   const { book, ref: bookRef } = useFilledBook(original);
   const [anchorEl, setAnchorEl] = useState(null);
   const [anchorAddEl, setAnchorAddEl] = useState(null);
@@ -338,6 +364,7 @@ export const BookDetail = ({ book: original, updated, visible = true }) => {
         </div>
       </div>
       <Divider />
+      <OtherVolumes book={book} onSelect={onSelectVolume} />
       <div className="mt-2 mb-2">
         {loading ? (
           <div className="flex justify-center items-center min-h-[150px]">
@@ -671,9 +698,16 @@ export const BookDetail = ({ book: original, updated, visible = true }) => {
           no comments yet.
         </div>
       )}
-      {!loading && !isPostsError && book.author && !posts.some(hasThoughts) && (
-        <RelatedComments book={book} />
-      )}
+      {!loading &&
+        !isPostsError &&
+        (editionBookIds?.length > 1 ||
+          (book.author && !posts.some(hasThoughts))) && (
+          <RelatedComments
+            book={book}
+            editionBookIds={editionBookIds}
+            shownPostIds={posts.map((post) => post.postId)}
+          />
+        )}
     </div>
   );
 };
