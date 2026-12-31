@@ -15,6 +15,7 @@ export const queryKeys = {
   readingDrafts: (userId) => ["readingDrafts", userId],
   analytics: (userId) => ["analytics", userId],
   bookSuggestions: (query) => ["bookSuggestions", query],
+  bookVolumes: (title) => ["bookVolumes", title],
   otherVolumes: ({ title, author, isbn, id }) => [
     "otherVolumes",
     title,

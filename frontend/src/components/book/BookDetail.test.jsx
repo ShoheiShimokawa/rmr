@@ -35,6 +35,10 @@ jest.mock("../highlight/BookHighlightsSection", () => ({
   BookHighlightsSection: () => null,
 }));
 jest.mock("./BookWithDesc", () => ({ BookWithDesc: () => null }));
+jest.mock("./RelatedComments", () => ({
+  RelatedComments: () => <div>related comments</div>,
+  hasThoughts: (post) => Boolean(post.reading?.thoughts?.trim()),
+}));
 jest.mock("./OtherVolumes", () => ({ OtherVolumes: () => null }));
 
 const JA = "本棚・星・感想は、プロフィールなどで誰でも見られます";
@@ -83,6 +87,36 @@ describe("BookDetail", () => {
     useReadingDrafts.mockReturnValue({ data: [] });
     useReadingDraft.mockReturnValue({});
     usePostsByBook.mockReturnValue({ data: [] });
+  });
+
+  test.each([
+    ["感想がない本", [], true],
+    ["星だけの本", [{ postId: 1, reading: { thoughts: "" } }], true],
+    ["文章の感想がある本", [{ postId: 1, reading: { thoughts: "good" } }], false],
+  ])("%sで、関連する感想の欄を出すか決める", (_, data, shown) => {
+    usePostsByBook.mockReturnValue({ data });
+
+    render(
+      <UserContext.Provider value={{ user: null }}>
+        <BookDetail book={{ ...book, author: "見本著者" }} />
+      </UserContext.Provider>
+    );
+
+    expect(screen.queryByText("related comments") !== null).toBe(shown);
+  });
+
+  test("版が複数ある本は、この版に感想があっても関連する感想の欄を出す", () => {
+    usePostsByBook.mockReturnValue({
+      data: [{ postId: 1, reading: { thoughts: "good" } }],
+    });
+
+    render(
+      <UserContext.Provider value={{ user: null }}>
+        <BookDetail book={book} editionBookIds={[1, 2]} />
+      </UserContext.Provider>
+    );
+
+    expect(screen.getByText("related comments")).toBeInTheDocument();
   });
 
   test("未ログインでも、ボタンを押す前に公開範囲の説明が見える", () => {

@@ -29,4 +29,9 @@ public interface PostRepository extends JpaRepository<Post,Integer>{
 	@Query("SELECT DISTINCT p.reading.readingId FROM Post p WHERE p.postType = :postType")
 	List<Integer> findReadingIdsByPostType(@Param("postType") PostType postType);
 
+	/** 文章の感想がある投稿の読書IDを返します。 */
+	@Query("SELECT DISTINCT p.reading.readingId FROM Post p "
+			+ "WHERE p.reading.thoughts IS NOT NULL AND TRIM(p.reading.thoughts) <> ''")
+	List<Integer> findReadingIdsWithThoughts();
+
 }

@@ -27,6 +27,10 @@ jest.mock("framer-motion", () => ({
   motion: { div: ({ children }) => <div>{children}</div> },
 }));
 jest.mock("../Post", () => ({ Post: () => null }));
+jest.mock("./RelatedComments", () => ({
+  RelatedComments: () => null,
+  hasThoughts: (post) => Boolean(post.reading?.thoughts?.trim()),
+}));
 jest.mock("../ReadingRegister", () => ({ ReadingRegister: () => null }));
 jest.mock("../ReadingTimeline", () => ({ ReadingTimeline: () => null }));
 jest.mock("../highlight/BookHighlightsSection", () => ({

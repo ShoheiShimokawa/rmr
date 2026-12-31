@@ -38,13 +38,14 @@ import ChangeCircleIcon from "@mui/icons-material/ChangeCircle";
 import { BookWithDesc } from "./BookWithDesc";
 import { OtherVolumes } from "./OtherVolumes";
 import { VisibilityNote } from "./VisibilityNote";
+import { RelatedComments, hasThoughts } from "./RelatedComments";
 import { PrimaryButton } from "../../ui/PrimaryButton";
 import { BookHighlightsSection } from "../highlight/BookHighlightsSection";
 
 const bookKey = (book) => book?.id ?? book?.isbn ?? book?.bookId;
 
 /** 本の詳細。ほかの巻を選ぶと、その巻の詳細に切り替わる。 */
-export const BookDetail = ({ book, ...props }) => {
+export const BookDetail = ({ book, editionBookIds, ...props }) => {
   const [selected, setSelected] = useState();
   const origin = bookKey(book);
   const shown = selected && selected.origin === origin ? selected.book : book;
@@ -54,6 +55,7 @@ export const BookDetail = ({ book, ...props }) => {
       key={bookKey(shown)}
       {...props}
       book={shown}
+      editionBookIds={bookKey(shown) === origin ? editionBookIds : undefined}
       onSelectVolume={(volume) => setSelected({ origin, book: volume })}
     />
   );
@@ -63,6 +65,7 @@ const BookDetailContent = ({
   book,
   updated,
   visible = true,
+  editionBookIds,
   onSelectVolume,
 }) => {
   const [anchorEl, setAnchorEl] = useState(null);
@@ -693,6 +696,16 @@ const BookDetailContent = ({
           no comments yet.
         </div>
       )}
+      {!loading &&
+        !isPostsError &&
+        (editionBookIds?.length > 1 ||
+          (book.author && !posts.some(hasThoughts))) && (
+          <RelatedComments
+            book={book}
+            editionBookIds={editionBookIds}
+            shownPostIds={posts.map((post) => post.postId)}
+          />
+        )}
     </div>
   );
 };

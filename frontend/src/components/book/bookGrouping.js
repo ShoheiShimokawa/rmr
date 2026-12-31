@@ -60,8 +60,7 @@ const extractTitleVolume = (title) => {
   return { rest: title, volume: null };
 };
 
-/** 書名を、巻を除いた書名と巻の並びに分ける。 */
-export const parseTitleAndVolume = (title, volumeField) => {
+const splitTitle = (title, volumeField) => {
   const stripParallel = (text) => text.replace(/\s+=\s+.*$/, "");
   let { rest, volume } = extractTitleVolume((title || "").normalize("NFKC").trim());
   rest = stripParallel(rest);
@@ -76,10 +75,64 @@ export const parseTitleAndVolume = (title, volumeField) => {
   ) {
     volumes.push(fromField);
   }
+  return { rest, volumes };
+};
+
+/** 書名を、巻を除いた書名と巻の並びに分ける。 */
+export const parseTitleAndVolume = (title, volumeField) => {
+  const { rest, volumes } = splitTitle(title, volumeField);
   return { base: normalize(rest), volumes };
 };
 
-const compareVolumes = (a, b) => {
+/** 巻の表記を除いた、表示用の書名。 */
+export const titleWithoutVolume = (title) => splitTitle(title).rest;
+
+// 欧文の書名は単語も空白で区切るため、空白とハイフンは日本語の後ろだけを区切りとする
+const SUBTITLE_BOUNDARY = new RegExp(
+  `\\s*[:;~〜―—–(\\[【「『〈《]|\\s+-|(?<=[${JAPANESE}])[\\s-]`,
+  "gu"
+);
+
+const startsWithSeries = (title, series) =>
+  [...title.matchAll(SUBTITLE_BOUNDARY)].some(
+    ({ index }) =>
+      normalize(titleWithoutVolume(title.slice(0, index))) === series
+  );
+
+/** 著者が同じで、巻を除いた書名が同じか、片方に副題が付いただけならtrue。 */
+export const isSameSeries = (a, b) => {
+  const author = normalize(a.author);
+  if (!author || author !== normalize(b.author)) return false;
+  const restA = titleWithoutVolume(a.title);
+  const restB = titleWithoutVolume(b.title);
+  const baseA = normalize(restA);
+  const baseB = normalize(restB);
+  if (!baseA || !baseB) return false;
+  return (
+    baseA === baseB ||
+    startsWithSeries(restA, baseB) ||
+    startsWithSeries(restB, baseA)
+  );
+};
+
+const volumeLabel = ({ kind, rank }) => {
+  if (kind === "number") return `${rank}巻`;
+  if (["上", "中", "下"].includes(kind)) return `${kind}巻`;
+  if (["前", "後"].includes(kind)) return `${kind}編`;
+  return kind;
+};
+
+/** 「書名 · 巻 · 発行年」の見出し。分からない項目は省く。 */
+export const editionHeading = ({ title, publishedDate }, volumes) =>
+  [
+    titleWithoutVolume(title),
+    ...volumes.map(volumeLabel),
+    publishedDate?.match(/^\d{4}/)?.[0],
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+export const compareVolumes = (a, b) => {
   for (let i = 0; i < Math.min(a.length, b.length); i++) {
     if (a[i].rank !== b[i].rank) return a[i].rank - b[i].rank;
   }

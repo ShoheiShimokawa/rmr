@@ -1,4 +1,8 @@
-import { groupSearchResults, parseTitleAndVolume } from "./bookGrouping";
+import {
+  groupSearchResults,
+  isSameSeries,
+  parseTitleAndVolume,
+} from "./bookGrouping";
 
 const book = (sourceId, title, extra = {}) => ({
   sourceId,
@@ -35,6 +39,28 @@ describe("parseTitleAndVolume", () => {
   test("並列書名を除いて同じ書名とする", () => {
     expect(parseTitleAndVolume("有頂天家族 = Sample Family. 2")).toEqual(
       parseTitleAndVolume("有頂天家族 2")
+    );
+  });
+});
+
+describe("isSameSeries", () => {
+  const same = (a, b) =>
+    isSameSeries(
+      { title: a, author: "見本著者" },
+      { title: b, author: "見本 著者" }
+    );
+
+  test("巻の違いと副題を同じシリーズとする", () => {
+    expect(same("有頂天家族 2", "有頂天家族")).toBe(true);
+    expect(same("有頂天家族　二代目の帰朝", "有頂天家族（1）")).toBe(true);
+    expect(same("Sample: A Sequel", "Sample")).toBe(true);
+  });
+
+  test("別の書名や、著者が分からない本は分ける", () => {
+    expect(same("有頂天家族の話", "有頂天家族")).toBe(false);
+    expect(same("Sample Days", "Sample")).toBe(false);
+    expect(isSameSeries({ title: "有頂天家族" }, { title: "有頂天家族" })).toBe(
+      false
     );
   });
 });

@@ -14,6 +14,7 @@ import com.rmr.backend.context.AccountRepository;
 import com.rmr.backend.context.BookRepository;
 import com.rmr.backend.context.ReadingRepository;
 import com.rmr.backend.type.BookStatusType;
+import com.rmr.backend.type.GenreType;
 import com.rmr.backend.type.LargeGenreType;
 
 import jakarta.persistence.Column;
@@ -107,7 +108,15 @@ public class Reading {
 	 * 束ね直しは呼び出し側(BookDiscoveryService)で行う。
 	 */
 	public record ActivityRow(Integer bookId, String isbn, String title, String author, String thumbnail,
-			Integer readingId, Integer userId, BookStatusType statusType, Integer rate, Instant lastActivityAt) {
+			Integer readingId, Integer userId, BookStatusType statusType, Integer rate, Instant lastActivityAt,
+			String publishedDate, GenreType genre) {
+
+		/** 出版日とジャンルが分からない行を作ります。 */
+		public ActivityRow(Integer bookId, String isbn, String title, String author, String thumbnail,
+				Integer readingId, Integer userId, BookStatusType statusType, Integer rate, Instant lastActivityAt) {
+			this(bookId, isbn, title, author, thumbnail, readingId, userId, statusType, rate, lastActivityAt, null,
+					null);
+		}
 
 		/** {@link com.rmr.backend.context.ReadingRepository#findActivityRowsRaw}の行を変換します。 */
 		public static ActivityRow fromRow(Object[] row) {
@@ -115,7 +124,7 @@ public class Reading {
 					(Instant) row[12], (Instant) row[13]);
 			return new ActivityRow((Integer) row[0], (String) row[1], (String) row[2], (String) row[3],
 					(String) row[4], (Integer) row[5], (Integer) row[6], (BookStatusType) row[7], (Integer) row[8],
-					lastActivityAt);
+					lastActivityAt, (String) row[14], (GenreType) row[15]);
 		}
 	}
 
