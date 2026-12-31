@@ -5,6 +5,7 @@ import java.net.URI;
 import java.text.Normalizer;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -87,6 +88,8 @@ public class NdlSearchProvider implements BookSearchProvider {
     private static final Pattern SUBTITLE_SEPARATOR = Pattern.compile("\\s[:：]\\s");
     private static final Pattern YEAR = Pattern.compile("(\\d{4})");
     private static final Pattern NDC_CLASS = Pattern.compile("/class/ndc(\\d*)/([0-9.]+)$");
+    private static final Pattern JUVENILE_CLASS_URI = Pattern.compile("/class/(?:ndc\\d*/K|ndlc/Y\\d)");
+    private static final Pattern JUVENILE_NDLC = Pattern.compile("^Y\\d");
     private static final Map<String, String> LANGUAGE_CODES = Map.ofEntries(
             Map.entry("ja", "ja"), Map.entry("jpn", "ja"),
             Map.entry("en", "en"), Map.entry("eng", "en"),
@@ -280,6 +283,11 @@ public class NdlSearchProvider implements BookSearchProvider {
             author = NdlAuthorNames.fromStatement(statement);
         }
         String ndc = extractNdc(xpath, bibResource);
+        List<String> editionLabels = EditionClassifier.classify(
+                Collections.singletonList(textOf(xpath, bibResource, "dcterms:title[1]")),
+                textsOf(xpath, bibResource, "dcndl:edition"),
+                textsOf(xpath, bibResource, "dcndl:seriesTitle//rdf:value | dcndl:seriesTitle[not(*)]"),
+                isJuvenile(xpath, bibResource));
         return new NdlRecord(
                 bibResource.getAttributeNS(RDF_NS, "about"),
                 StringUtils.hasText(rawIsbn) ? IsbnUtils.toIsbn13(rawIsbn) : null,
@@ -293,17 +301,29 @@ public class NdlSearchProvider implements BookSearchProvider {
                 toLanguageCode(textOf(xpath, bibResource, "dcterms:language[1]")),
                 ndc,
                 extractVolume(xpath, bibResource),
-                ComicClassifier.fromNdl(ndc, extractStatements(xpath, bibResource)));
+                ComicClassifier.fromNdl(ndc, textsOf(xpath, bibResource, "dc:creator")),
+                editionLabels);
     }
 
-    /** すべての dc:creator(責任表示)を返す。 */
-    private List<String> extractStatements(XPath xpath, Element bibResource) throws Exception {
-        NodeList creators = (NodeList) xpath.evaluate("dc:creator", bibResource, XPathConstants.NODESET);
-        List<String> statements = new ArrayList<>();
-        for (int i = 0; i < creators.getLength(); i++) {
-            statements.add(creators.item(i).getTextContent());
+    /** 式に一致するすべてのノードの文字列を返す。 */
+    private List<String> textsOf(XPath xpath, Element context, String expression) throws Exception {
+        NodeList nodes = (NodeList) xpath.evaluate(expression, context, XPathConstants.NODESET);
+        List<String> texts = new ArrayList<>();
+        for (int i = 0; i < nodes.getLength(); i++) {
+            texts.add(nodes.item(i).getTextContent());
         }
-        return statements;
+        return texts;
+    }
+
+    /** 対象利用者、またはNDC(K)・NDLC(Y+数字)の分類が児童書を示せばtrue。 */
+    private boolean isJuvenile(XPath xpath, Element bibResource) throws Exception {
+        return textsOf(xpath, bibResource, "dcterms:audience").stream().anyMatch(text -> text.contains("児童"))
+                || textsOf(xpath, bibResource, "dcterms:subject/@rdf:resource").stream()
+                        .anyMatch(uri -> JUVENILE_CLASS_URI.matcher(uri).find())
+                || textsOf(xpath, bibResource, "dc:subject[contains(@rdf:datatype, 'NDC')]").stream()
+                        .anyMatch(code -> code.trim().startsWith("K"))
+                || textsOf(xpath, bibResource, "dc:subject[contains(@rdf:datatype, 'NDLC')]").stream()
+                        .anyMatch(code -> JUVENILE_NDLC.matcher(code.trim()).find());
     }
 
     /** dcndl:volume の巻次を返す。読み(transcription)は含めない。 */
@@ -349,7 +369,8 @@ public class NdlSearchProvider implements BookSearchProvider {
                 NdcGenreMapper.toGenreLabel(record.ndc()),
                 record.language(),
                 record.volume(),
-                record.comic());
+                record.comic(),
+                record.editionLabels());
     }
 
     private double score(NdlRecord record, String normalizedQuery) {
@@ -483,7 +504,8 @@ public class NdlSearchProvider implements BookSearchProvider {
             String language,
             String ndc,
             String volume,
-            boolean comic) {
+            boolean comic,
+            List<String> editionLabels) {
     }
 
     /** dcndlレスポンスで使われる名前空間prefixとURIの対応。 */
