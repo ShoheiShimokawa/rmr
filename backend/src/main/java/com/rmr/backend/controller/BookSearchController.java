@@ -34,6 +34,16 @@ public class BookSearchController {
         return Map.of("items", results);
     }
 
+    /** 指定の本と同じ作品のほかの巻を返す。 */
+    @GetMapping("/volumes")
+    public Map<String, List<BookSearchResult>> otherVolumes(
+            @RequestParam String title,
+            @RequestParam(required = false) String author,
+            @RequestParam(required = false) String isbn,
+            @RequestParam(required = false) String id) {
+        return Map.of("items", orchestrator.otherVolumes(title, author, isbn, id));
+    }
+
     /** RMRに登録済みの本のタイトル・著者から予測変換候補を返す(外部APIは呼ばない)。 */
     @GetMapping("/suggest")
     public Map<String, List<Book.Suggestion>> suggestBooks(@RequestParam String query) {

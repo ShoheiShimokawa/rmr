@@ -31,6 +31,9 @@ import org.springframework.web.client.RestClientException;
  * NDLサーチが時間予算内に結果を返せばそれを、返せなければ先に得たGoogle Booksの結果を待たずに返す。
  * NDLサーチの結果には openBD(書影・内容紹介) と Google Books Dynamic Links(書影) を並列に問い合わせて補完し、
  * 結果を正規化クエリ単位で一定時間キャッシュする(フォールバック結果は短めの期限)。
+ *
+ * <p>NDLサーチの結果で上下巻や続き物に抜けがあれば、上位の作品に限って同じ書名・著者で問い合わせ直し、
+ * 足りない巻を加える。
  */
 @Service
 public class BookSearchOrchestrator {
@@ -40,6 +43,15 @@ public class BookSearchOrchestrator {
     private static final Duration CACHE_TTL = Duration.ofHours(1);
     private static final Duration FALLBACK_CACHE_TTL = Duration.ofMinutes(10);
 
+    private static final int MAX_COMPLETED_WORKS = 3;
+    private static final int MAX_ADDED_PER_WORK = 10;
+    private static final Duration COMPLETION_BUDGET = Duration.ofSeconds(3);
+    private static final int MAX_OTHER_VOLUMES = 30;
+    private static final Duration OTHER_VOLUMES_BUDGET = Duration.ofSeconds(5);
+    private static final int MAX_TITLE_LENGTH = 200;
+    private static final int MAX_AUTHOR_LENGTH = 100;
+
+    private final ResultCache volumeCache = new ResultCache();
     private final BookSearchProvider ndlProvider;
     private final BookSearchProvider googleBooksProvider;
     private final OpenBdClient openBdClient;
@@ -70,7 +82,7 @@ public class BookSearchOrchestrator {
             if (results.isEmpty()) {
                 results = safeSearch(ndlProvider, query, context);
                 if (!results.isEmpty()) {
-                    results = enrich(results);
+                    results = enrich(completeVolumes(results).results());
                 }
             }
             return results;
@@ -90,8 +102,9 @@ public class BookSearchOrchestrator {
         }
 
         if (!ndlResults.isEmpty()) {
-            List<BookSearchResult> enriched = enrich(ndlResults);
-            cache.put(query, enriched, CACHE_TTL);
+            Completion completion = completeVolumes(ndlResults);
+            List<BookSearchResult> enriched = enrich(completion.results());
+            cache.put(query, enriched, completion.succeeded() ? CACHE_TTL : FALLBACK_CACHE_TTL);
             return enriched;
         }
         List<BookSearchResult> googleResults = googleFuture != null
@@ -101,6 +114,87 @@ public class BookSearchOrchestrator {
             cache.put(query, googleResults, FALLBACK_CACHE_TTL);
         }
         return googleResults;
+    }
+
+    /** 指定の本と同じ作品のほかの巻を、巻順で返す。見つからない場合や問い合わせの失敗時は空。 */
+    public List<BookSearchResult> otherVolumes(String rawTitle, String rawAuthor, String isbn, String sourceId) {
+        if (!StringUtils.hasText(rawTitle) || !StringUtils.hasText(rawAuthor)
+                || rawTitle.length() > MAX_TITLE_LENGTH || rawAuthor.length() > MAX_AUTHOR_LENGTH) {
+            return List.of();
+        }
+        String title = normalize(rawTitle);
+        String author = normalize(rawAuthor);
+        if (!JapaneseTextUtils.containsJapanese(title)) {
+            return List.of();
+        }
+        String isbnValue = StringUtils.hasText(isbn) ? isbn : null;
+        String idValue = StringUtils.hasText(sourceId) ? sourceId : null;
+        String key = String.join("\n", "others", title, author,
+                String.valueOf(isbnValue), String.valueOf(idValue));
+        List<BookSearchResult> cached = volumeCache.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        List<BookSearchResult> candidates =
+                lookupVolumes(SeriesVolumes.queryTitle(title), author, OTHER_VOLUMES_BUDGET);
+        if (candidates == null) {
+            return List.of();
+        }
+        List<BookSearchResult> others = enrich(SeriesVolumes
+                .otherVolumes(title, author, isbnValue, idValue, candidates, MAX_OTHER_VOLUMES)
+                .stream()
+                .map(SeriesVolumes::labelVolume)
+                .toList());
+        volumeCache.put(key, others, CACHE_TTL);
+        return others;
+    }
+
+    /** 抜けのある作品の巻を、その作品の最初の本の後ろに加える。 */
+    private Completion completeVolumes(List<BookSearchResult> results) {
+        List<SeriesVolumes.Gap> gaps = SeriesVolumes.findGaps(results, MAX_COMPLETED_WORKS);
+        if (gaps.isEmpty()) {
+            return new Completion(results, true);
+        }
+        long deadline = System.nanoTime() + COMPLETION_BUDGET.toNanos();
+        boolean succeeded = true;
+        Map<Integer, List<BookSearchResult>> additions = new HashMap<>();
+        for (SeriesVolumes.Gap gap : gaps) {
+            long remaining = deadline - System.nanoTime();
+            List<BookSearchResult> candidates = remaining > 0
+                    ? lookupVolumes(gap.queryTitle(), gap.author(), Duration.ofNanos(remaining))
+                    : null;
+            if (candidates == null) {
+                succeeded = false;
+                continue;
+            }
+            additions.put(gap.firstIndex(), SeriesVolumes.missingVolumes(gap, candidates, MAX_ADDED_PER_WORK));
+        }
+        List<BookSearchResult> completed = new ArrayList<>(results.size());
+        for (int i = 0; i < results.size(); i++) {
+            completed.add(results.get(i));
+            completed.addAll(additions.getOrDefault(i, List.of()));
+        }
+        return new Completion(completed, succeeded);
+    }
+
+    /** 巻の候補を問い合わせる。失敗した場合はnull。 */
+    private List<BookSearchResult> lookupVolumes(String title, String author, Duration budget) {
+        String key = String.join("\n", "candidates", title, author);
+        List<BookSearchResult> cached = volumeCache.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        try {
+            List<BookSearchResult> found = ndlProvider.searchVolumes(title, author, budget);
+            volumeCache.put(key, found, CACHE_TTL);
+            return found;
+        } catch (RestClientException e) {
+            log.warn("book volume lookup failed", e);
+            return null;
+        }
+    }
+
+    private record Completion(List<BookSearchResult> results, boolean succeeded) {
     }
 
     private CompletableFuture<List<BookSearchResult>> searchAsync(

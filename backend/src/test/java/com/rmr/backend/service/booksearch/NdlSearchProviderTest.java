@@ -109,6 +109,21 @@ class NdlSearchProviderTest {
     }
 
     @Test
+    void volumeSearchNarrowsByTitleAndCreator() {
+        RestTemplate restTemplate = restTemplateAnswering(q -> {
+            if (q.contains("query=title=\"嫌われる勇気\" and creator=\"岸見一郎\" and dpid=jpro")) {
+                return envelope(1, KIRAWARERU);
+            }
+            throw new AssertionError("unexpected request: " + q);
+        });
+
+        List<BookSearchResult> results = provider(restTemplate)
+                .searchVolumes("嫌われる勇気", "岸見 一郎", java.time.Duration.ofSeconds(5));
+
+        assertEquals(1, results.size());
+    }
+
+    @Test
     void exactTitleMatchIsRankedFirstAndStopsAfterOneCall() {
         RestTemplate restTemplate = restTemplateAnswering(q -> {
             if (q.contains("query=title=")) {
