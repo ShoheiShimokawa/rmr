@@ -22,6 +22,10 @@ export const updateReading = (params) => {
   return http.post("reading/update", params);
 };
 
+export const updateReadDate = (params) => {
+  return http.post("reading/read-date", params);
+};
+
 export const toDoing = (readingId) => {
   return http.post("reading/doing", { readingId });
 };

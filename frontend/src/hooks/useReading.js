@@ -117,6 +117,20 @@ export const useReading = () => {
     [queryClient]
   );
 
+  const updateReadDate = useCallback(
+    async (params, { bookId, sourceId, userId } = {}) => {
+      const result = await api.updateReadDate(params);
+      queryClient.invalidateQueries({ queryKey: queryKeys.readingsByBook(bookId) });
+      if (sourceId) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.readingsByBook(sourceId) });
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.readingsByUser(userId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.analytics(userId) });
+      return result;
+    },
+    [queryClient]
+  );
+
   // readingId単体の操作は対象のbookId/userIdを呼び出し元から渡してもらい、
   // 該当するキャッシュだけを無効化する(渡されなければキャッシュは無効化しない)。
   const toDoing = useCallback(
@@ -153,6 +167,7 @@ export const useReading = () => {
     findReadingByUser,
     getReading,
     updateReading,
+    updateReadDate,
     toDoing,
     deleteReading,
   };

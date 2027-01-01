@@ -4,15 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.rmr.backend.context.AccountRepository;
 import com.rmr.backend.context.BookRepository;
@@ -161,6 +164,20 @@ class ReadingServiceTest {
 				.userId(2).bookId(1).rate(0).thoughts("").statusType(BookStatusType.DONE).build());
 
 		verifyNoInteractions(dRep);
+	}
+
+	@Test
+	void updateReadDateRejectsAnotherUsersReading() {
+		ReadingRepository rep = mock(ReadingRepository.class);
+		Reading others = Reading.builder().readingId(10).user(Account.builder().userId(3).build())
+				.statusType(BookStatusType.DONE).build();
+		when(rep.findById(10)).thenReturn(Optional.of(others));
+		ReadingService service = new ReadingService(rep, null, null, null, null);
+
+		assertThatThrownBy(() -> service.updateReadDate(2,
+				new Reading.UpdateReadDate(10, LocalDate.of(2025, 3, 10), "UTC")))
+				.isInstanceOf(ResponseStatusException.class);
+		verify(rep, never()).save(any());
 	}
 
 	@Test

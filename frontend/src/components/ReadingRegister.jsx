@@ -12,6 +12,12 @@ import { IOSSwitch } from "../ui/IOSSwitch";
 import { PrimaryButton } from "../ui/PrimaryButton";
 import { motion } from "framer-motion";
 import { appendQuote } from "./highlight/highlightUtils";
+import {
+  ReadDateField,
+  isValidReadDate,
+  readDateParams,
+  toDateInputValue,
+} from "./ReadDate";
 
 const THOUGHTS_MAX = 600;
 
@@ -27,6 +33,7 @@ export const ReadingRegister = forwardRef(function ReadingRegister({
   draftStatusSlot,
   draftDiscardSlot,
   renderQuotePicker,
+  showReadDate = false,
 }, ref) {
   const { user } = useContext(UserContext);
   const { registerReading, updateReading } = useReading();
@@ -118,9 +125,22 @@ export const ReadingRegister = forwardRef(function ReadingRegister({
     recommended: watchedRecommended,
   });
 
+  // 読み終えた日は下書きに含めない
+  const recordedDate =
+    reading?.statusType === "DONE" && reading.readDate
+      ? toDateInputValue(reading.readDate)
+      : null;
+  const [pickedDate, setPickedDate] = useState(null);
+  useEffect(() => setPickedDate(null), [recordedDate]);
+  const readDate = pickedDate ?? recordedDate ?? toDateInputValue(new Date());
+  // 記録済みの日付のままなら送らない
+  const changedDate = () =>
+    showReadDate && readDate !== recordedDate ? readDateParams(readDate) : {};
+
   const isSubmitDisabled =
     isDisabled ||
     !hasContent ||
+    (showReadDate && !isValidReadDate(readDate)) ||
     (watchedRecommended && (!watchedThoughts || watchedThoughts.trim() === ""));
 
   const onSubmit = async (values) => {
@@ -135,6 +155,7 @@ export const ReadingRegister = forwardRef(function ReadingRegister({
           userId: user.userId,
           statusType,
           readingId: reading.readingId,
+          ...changedDate(),
         };
         await updateReading(updateParam, { sourceId: resolvedSourceId });
         updated && updated();
@@ -150,6 +171,7 @@ export const ReadingRegister = forwardRef(function ReadingRegister({
           bookId: book ? book.bookId : reading.book.bookId,
           userId: user.userId,
           statusType,
+          ...changedDate(),
         };
         await registerReading(param, { sourceId: resolvedSourceId });
         updated && updated();
@@ -225,6 +247,14 @@ export const ReadingRegister = forwardRef(function ReadingRegister({
         </div>
         {errors.rate && (
           <p style={{ color: "red", marginLeft: "8px" }}>{errors.rate.message}</p>
+        )}
+
+        {showReadDate && (
+          <ReadDateField
+            value={readDate}
+            onChange={setPickedDate}
+            disabled={isDisabled}
+          />
         )}
 
         {renderQuotePicker && renderQuotePicker(handleInsertQuote)}
