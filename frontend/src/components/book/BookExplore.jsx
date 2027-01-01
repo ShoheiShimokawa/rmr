@@ -1,5 +1,4 @@
 import { useContext, useEffect, useState } from "react";
-import { Box, Divider } from "@mui/material";
 import UserContext from "../UserProvider";
 import { BookSearch } from "./BookSearch";
 import { BookRow } from "./BookRow";
@@ -14,7 +13,7 @@ import { setCurrentSearch, takeHandoff } from "../../hooks/bookHandoff";
 
 /**
  * /bookページ。検索窓の下に発見セクション(評価の高い本・今読まれている本・フォロー中の人の本)を
- * 1枚のカードにまとめて並べ、検索中(入力あり)はそれらを隠して検索結果だけを表示する。
+ * 枠を付けずに余白で区切って並べ、検索中(入力あり)はそれらを隠して検索結果だけを表示する。
  */
 export const BookExplore = () => {
   const { user } = useContext(UserContext);
@@ -51,7 +50,7 @@ export const BookExplore = () => {
 
   const topRatedSection = (loadingTopRated || topRated.length > 0) && (
     <BookRow
-      title="Top rated on ReadMyReads 🌹"
+      title="Top rated on ReadMyReads"
       loading={loadingTopRated}
       items={topRated.map((ranked) => ({
         key: ranked.book.bookId,
@@ -63,7 +62,7 @@ export const BookExplore = () => {
 
   const popularSection = (loadingPopular || popular.length > 0) && (
     <BookRow
-      title="Popular right now 🔥"
+      title="Popular right now"
       loading={loadingPopular}
       items={popular.map((ranked) => ({
         key: ranked.book.bookId,
@@ -79,7 +78,7 @@ export const BookExplore = () => {
 
   const followingSection = user && (
     <BookRow
-      title="From people you follow 🤟"
+      title="From people you follow"
       loading={loadingFollowing}
       emptyText="Follow someone to see what they're reading. Find people in the Community tab."
       items={following.map((activity) => ({
@@ -109,14 +108,11 @@ export const BookExplore = () => {
       />
 
       {!searching && sections.length > 0 && (
-        <Box sx={{ bgcolor: "background.paper", borderRadius: 2, boxShadow: 1 }}>
+        <div className="space-y-8 px-3 pt-4 pb-6">
           {sections.map((section, index) => (
-            <Box key={index} sx={{ p: 2 }}>
-              {section}
-              {index < sections.length - 1 && <Divider sx={{ mt: 2 }} />}
-            </Box>
+            <div key={index}>{section}</div>
           ))}
-        </Box>
+        </div>
       )}
     </div>
   );
