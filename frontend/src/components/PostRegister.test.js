@@ -6,6 +6,7 @@ import { registerBook } from "../api/book";
 import { useReading, useReadingsByUser } from "../hooks/useReading";
 import { useReadingDraft, useReadingDrafts } from "../hooks/useReadingDraft";
 import { useMyHighlights } from "../hooks/useHighlight";
+import { usePostsByBook } from "../hooks/usePost";
 
 jest.mock("../api/book", () => ({ registerBook: jest.fn() }));
 jest.mock("../hooks/useFilledBook", () => ({
@@ -22,6 +23,7 @@ jest.mock("../hooks/useReadingDraft", () => ({
   useReadingDrafts: jest.fn(),
 }));
 jest.mock("../hooks/useHighlight", () => ({ useMyHighlights: jest.fn() }));
+jest.mock("../hooks/usePost", () => ({ usePostsByBook: jest.fn() }));
 jest.mock("../hooks/NotifyProvider", () => ({
   useNotify: () => ({ notify: () => {} }),
 }));
@@ -73,6 +75,7 @@ describe("PostRegister", () => {
     useReadingDrafts.mockReturnValue({ data: [] });
     useReadingDraft.mockReturnValue({ saveDraft: jest.fn(), deleteDraft: jest.fn() });
     useMyHighlights.mockReturnValue({ data: [] });
+    usePostsByBook.mockReturnValue({ data: [] });
     registerBook.mockResolvedValue({ data: { bookId: 1, title: "Sample Book" } });
     setReadings({});
   });
@@ -111,6 +114,36 @@ describe("PostRegister", () => {
     expect(screen.getByText(NEXT_BOOK)).toBeInTheDocument();
     expect(screen.queryByText(FIRST_BOOK)).not.toBeInTheDocument();
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  test("おすすめにした投稿は、直して投稿してもおすすめのままにする", async () => {
+    const updateReading = jest.fn().mockResolvedValue({});
+    useReading.mockReturnValue({ registerReading, updateReading });
+    setReadings({
+      data: [reading({ statusType: "DONE", rate: 5, thoughts: "before" })],
+    });
+    usePostsByBook.mockReturnValue({
+      data: [{ postId: 1, postType: "RECOMMENDED", reading: { readingId: 1 } }],
+    });
+    renderPage();
+    await act(async () => {
+      fireEvent.click(screen.getByText("pick from search"));
+    });
+
+    fireEvent.change(
+      screen.getByPlaceholderText("Tell us why you'd recommend this book!"),
+      { target: { value: "good" } }
+    );
+    const button = screen.getByRole("button", { name: "Post" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+
+    await waitFor(() =>
+      expect(updateReading).toHaveBeenCalledWith(
+        expect.objectContaining({ recommended: true, thoughts: "good" }),
+        expect.anything()
+      )
+    );
   });
 
   test("選んだ過去の日付を付けて投稿する", async () => {
