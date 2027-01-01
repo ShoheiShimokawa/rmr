@@ -71,8 +71,8 @@ describe("BookSearch の感想件数", () => {
 
   test("版違いは1枚のカードにまとめ、開いて選べる", async () => {
     const editions = [
-      { sourceId: "a", title: "三体", author: "見本著者", publishedDate: "2024" },
-      { sourceId: "b", title: "三体", author: "見本著者", publishedDate: "2019" },
+      { sourceId: "a", title: "Sample", author: "見本著者", publishedDate: "2024" },
+      { sourceId: "b", title: "Sample", author: "見本著者", publishedDate: "2019" },
     ];
     findBooks.mockResolvedValue({ data: { items: editions } });
     getPostCounts.mockResolvedValue({ data: [] });

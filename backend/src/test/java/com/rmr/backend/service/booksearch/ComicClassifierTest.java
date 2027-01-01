@@ -32,6 +32,25 @@ class ComicClassifierTest {
     }
 
     @Test
+    void detectsComicByTitleAndSeriesLabels() {
+        assertTrue(ComicClassifier.fromLabels(List.of("星の旅 1 (見本コミックス)"), List.of()));
+        assertTrue(ComicClassifier.fromLabels(List.of("星の旅 コミック版"), List.of()));
+        assertTrue(ComicClassifier.fromLabels(List.of("星の旅"), List.of("見本コミックス・エース")));
+        assertTrue(ComicClassifier.fromLabels(List.of("星の旅"), List.of("SAMPLE COMICS")));
+        assertFalse(ComicClassifier.fromLabels(List.of("アメリカン・コミックスの歴史"), List.of()));
+        assertFalse(ComicClassifier.fromLabels(List.of("小説 星の旅"), List.of("見本コミックス")));
+        assertFalse(ComicClassifier.fromLabels(List.of("星の旅"), List.of("見本文庫")));
+    }
+
+    @Test
+    void detectsMagazineByIssueInTitle() {
+        assertTrue(MagazineClassifier.fromTitles(List.of("月刊見本 2024年5月号")));
+        assertTrue(MagazineClassifier.fromTitles(List.of("見本 ５・６月合併号")));
+        assertFalse(MagazineClassifier.fromTitles(List.of("5月の風")));
+        assertFalse(MagazineClassifier.fromTitles(List.of("星の旅")));
+    }
+
+    @Test
     void detectsComicByGoogleCategory() {
         assertTrue(ComicClassifier.fromGoogleCategory("Comics & Graphic Novels"));
         assertFalse(ComicClassifier.fromGoogleCategory("Fiction"));

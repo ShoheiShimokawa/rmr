@@ -59,6 +59,21 @@ final class NdlAuthorNames {
         return first.isEmpty() ? null : first;
     }
 
+    /** 責任表示に並ぶ全員の氏名を、役割語や括弧書きを除いて返す。 */
+    static List<String> allFromStatement(String statement) {
+        List<String> names = new ArrayList<>();
+        if (!StringUtils.hasText(statement)) {
+            return names;
+        }
+        for (String segment : STATEMENT_SEPARATOR.split(statement.trim())) {
+            String name = fromStatement(segment);
+            if (name != null) {
+                names.add(name);
+            }
+        }
+        return names;
+    }
+
     private static List<String> nameParts(String name) {
         List<String> parts = new ArrayList<>();
         if (!StringUtils.hasText(name)) {
