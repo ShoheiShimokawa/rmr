@@ -144,10 +144,54 @@ const getOrCreate = (map, key, create) => {
   return map.get(key);
 };
 
+const BRACKETED = /[([【〔〈《<][^()[\]【】〔〕〈〉《》<>]*[)\]】〕〉》>]/g;
+const EDITION_WORDS =
+  /(?:児童|こども|子ども|子供|ジュニア)(?:向け)?版|映画化?(?:版|記念)?カバー版?|愛蔵版|新装版/g;
+
+const isForChildren = (item) =>
+  Boolean(item.editionLabels?.includes("児童向け"));
+
+/** 版の違いを除いた書名と言語、漫画かどうかのキー。 */
+const workKey = ({ comic, editions: [{ title, language }] }) => {
+  const full = (title || "").normalize("NFKC");
+  const plain = full.replace(BRACKETED, " ").replace(EDITION_WORDS, " ").trim();
+  return JSON.stringify([
+    parseTitleAndVolume(plain || full).base,
+    language || "",
+    comic,
+  ]);
+};
+
+/**
+ * 同じ作品のカードが占める位置の中で、児童向けだけのカードを後ろに回す。
+ * ほかのカードの位置は変えない。
+ */
+const putGeneralFirst = (groups) => {
+  const works = new Map();
+  groups.forEach((group, index) => {
+    getOrCreate(works, workKey(group), () => []).push(index);
+  });
+  const result = [...groups];
+  works.forEach((positions) => {
+    const childrenOnly = (group) => group.editions.every(isForChildren);
+    const members = positions.map((position) => groups[position]);
+    const sorted = [
+      ...members.filter((group) => !childrenOnly(group)),
+      ...members.filter(childrenOnly),
+    ];
+    positions.forEach((position, i) => {
+      result[position] = sorted[i];
+    });
+  });
+  return result;
+};
+
 /**
  * 書名・著者・巻・言語・漫画かどうかが同じ本を1つにまとめる。同じ書名の本は
  * 小説、漫画の順に続けて、それぞれ巻順に並べる。書名の順は入力で最初に現れた順。
- * 戻り値は {key, comic, editions} の配列で、editionsは入力の順を保つ。
+ * 同じ作品では一般向けを児童向けより先にする。
+ * 戻り値は {key, comic, editions} の配列で、editionsは一般向け、児童向けの順に
+ * それぞれ入力の順を保つ。
  */
 export const groupSearchResults = (items) => {
   const entries = items.map((item) => ({
@@ -188,11 +232,18 @@ export const groupSearchResults = (items) => {
     group.editions.push(entry.item);
   });
 
-  return [...titles.values()].flatMap((series) =>
+  const cards = [...titles.values()].flatMap((series) =>
     series.flatMap((groups) =>
       [...groups.values()]
         .sort((a, b) => compareVolumes(a.volumes, b.volumes))
-        .map(({ key, comic, editions }) => ({ key, comic, editions }))
+        .map(({ key, comic, editions }) => ({
+          key,
+          comic,
+          editions: [...editions].sort(
+            (a, b) => isForChildren(a) - isForChildren(b)
+          ),
+        }))
     )
   );
+  return putGeneralFirst(cards);
 };

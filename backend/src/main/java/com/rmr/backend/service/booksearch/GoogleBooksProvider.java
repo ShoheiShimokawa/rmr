@@ -3,6 +3,7 @@ package com.rmr.backend.service.booksearch;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -84,7 +85,12 @@ public class GoogleBooksProvider implements BookSearchProvider {
                 category,
                 textOrNull(volumeInfo.path("language")),
                 null,
-                ComicClassifier.fromGoogleCategory(category));
+                ComicClassifier.fromGoogleCategory(category),
+                EditionClassifier.classify(
+                        Stream.of(volumeInfo.path("title"), volumeInfo.path("subtitle")).map(this::textOrNull).toList(),
+                        List.of(),
+                        List.of(),
+                        EditionClassifier.isJuvenileCategory(category)));
     }
 
     /** ISBN_13があればそれを、無ければISBN_10をISBN-13に変換して使う。どちらも無ければnull。 */

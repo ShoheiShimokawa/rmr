@@ -127,6 +127,50 @@ describe("groupSearchResults", () => {
     expect(ids(groupSearchResults(unknown))).toEqual([["a"], ["b"]]);
   });
 
+  const forChildren = { editionLabels: ["児童向け"] };
+
+  test("著者名の書き方が違っても、同じ書名は一般向けを先にする", () => {
+    const items = [
+      book("child", "見本の物語 (角川つばさ文庫)", {
+        ...forChildren,
+        author: "見本著者 原作",
+      }),
+      book("other", "別の本"),
+      book("general", "見本の物語"),
+    ];
+
+    expect(ids(groupSearchResults(items))).toEqual([
+      ["general"],
+      ["other"],
+      ["child"],
+    ]);
+  });
+
+  test("同じカードの中では一般向けの版を代表にする", () => {
+    const items = [
+      book("child", "見本の物語", forChildren),
+      book("general", "見本の物語"),
+    ];
+
+    expect(ids(groupSearchResults(items))).toEqual([["general", "child"]]);
+  });
+
+  test("児童向けしかない作品と、漫画の位置は変えない", () => {
+    const items = [
+      book("child", "児童の見本", forChildren),
+      book("other", "別の本"),
+      book("novel", "見本の物語", forChildren),
+      book("comic", "見本の物語", { comic: true }),
+    ];
+
+    expect(ids(groupSearchResults(items))).toEqual([
+      ["child"],
+      ["other"],
+      ["novel"],
+      ["comic"],
+    ]);
+  });
+
   test("シリーズは続けて並べる", () => {
     const items = [
       book("3", "三体III"),

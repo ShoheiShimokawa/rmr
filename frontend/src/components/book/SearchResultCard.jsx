@@ -21,6 +21,18 @@ const VolumeAndYear = ({ book }) => {
   ) : null;
 };
 
+/** 漫画や版の種類の札。当てはまるものが無ければ何も表示しない。 */
+const EditionChips = ({ comic, labels = [] }) => {
+  const all = comic ? ["漫画", ...labels] : labels;
+  return all.length > 0 ? (
+    <div className="flex flex-wrap gap-1 mt-2">
+      {all.map((label) => (
+        <Chip key={label} label={label} size="small" variant="outlined" />
+      ))}
+    </div>
+  ) : null;
+};
+
 /**
  * 検索結果の1冊分のカード。editionsに版が複数あるときは、代表以外を開いて選べる。
  * 代表は本棚にある版で、無ければ先頭の版。
@@ -63,9 +75,7 @@ export const SearchResultCard = ({
                 {book.author || ""}
               </div>
               <VolumeAndYear book={book} />
-              {comic && (
-                <Chip label="漫画" size="small" variant="outlined" sx={{ mt: 1 }} />
-              )}
+              <EditionChips comic={comic} labels={book.editionLabels} />
               <div className="mt-3 font-soft">{judgeRead(book)}</div>
               <CommentCount count={postCounts.get(book.sourceId)} />
             </div>
@@ -102,6 +112,7 @@ export const SearchResultCard = ({
                     <div className="text-sm">
                       <div className="font-soft">{edition.title}</div>
                       <VolumeAndYear book={edition} />
+                      <EditionChips labels={edition.editionLabels} />
                       <div className="mt-1 font-soft">{judgeRead(edition)}</div>
                       <CommentCount count={postCounts.get(edition.sourceId)} />
                     </div>
