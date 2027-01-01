@@ -99,6 +99,62 @@ describe("sortSearchResults", () => {
     ]);
   });
 
+  test("題名が検索の言葉そのものの本を、解説本より先に巻順で並べる", () => {
+    const items = [
+      result("guide", "『星の旅』を読む", "評論家", cover),
+      result("study", "星の旅の研究", "研究者", cover),
+      result("second", "星の旅 下 (見本文庫)", "見本著者", cover),
+      result("first", "星の旅（上） (見本文庫)", "見本著者", cover),
+      result("renewed", "新装版 星の旅 1巻", "見本著者", null),
+    ];
+
+    expect(ids(sortSearchResults(items, "ja", "星の旅"))).toEqual([
+      "first",
+      "second",
+      "renewed",
+      "guide",
+      "study",
+    ]);
+  });
+
+  test("題名と著者名で探したときも、題名が一致する本を先にする", () => {
+    const items = [
+      result("guide", "星の旅を読む 見本太郎の世界", "評論家", cover),
+      result("work", "星の旅", "見本 太郎", null),
+    ];
+
+    expect(ids(sortSearchResults(items, "ja", "星の旅 見本太郎"))).toEqual([
+      "work",
+      "guide",
+    ]);
+  });
+
+  test("著者名だけで探したときは、元の順序を保つ", () => {
+    const items = [
+      result("second", "星の旅 下", "見本太郎", cover),
+      result("other", "別の本", "見本太郎", cover),
+      result("first", "星の旅 上", "見本太郎", cover),
+    ];
+
+    expect(ids(sortSearchResults(items, "ja", "見本太郎"))).toEqual([
+      "second",
+      "other",
+      "first",
+    ]);
+  });
+
+  test("括弧で始まる題名も、巻を除いて一致とする", () => {
+    const items = [
+      result("guide", "【星の子】の研究", "研究者", cover),
+      result("work", "【星の子】 1", "見本著者", cover),
+    ];
+
+    expect(ids(sortSearchResults(items, "ja", "星の子"))).toEqual([
+      "work",
+      "guide",
+    ]);
+  });
+
   test("言語の一致を、検索の言葉の一致より優先する", () => {
     const items = [
       result("en-match", "星の旅", "見本著者", cover, "en"),
