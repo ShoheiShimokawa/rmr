@@ -20,6 +20,16 @@ class EditionClassifierTest {
     }
 
     @Test
+    void marksTrialEditions() {
+        assertEquals(List.of("お試し版"), ofTitle("見本の物語 【お試し版】"));
+        assertEquals(List.of("お試し版"), ofTitle("見本の物語 試し読み"));
+        assertEquals(List.of("お試し版"), ofTitle("見本の物語 : 無料お試し"));
+        assertEquals(List.of("お試し版"), EditionClassifier.classify(
+                List.of("見本の物語"), List.of("お試し版"), List.of(), false));
+        assertEquals(List.of(), ofTitle("お試し結婚の物語"));
+    }
+
+    @Test
     void readsLabelsFromSeriesAndEdition() {
         assertEquals(List.of("児童向け"), EditionClassifier.classify(
                 List.of("見本の物語"), List.of(), List.of("角川つばさ文庫 ; Aあ1-1"), false));

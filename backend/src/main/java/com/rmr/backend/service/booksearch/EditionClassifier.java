@@ -10,11 +10,14 @@ import java.util.stream.Stream;
 /** 書名・版の表示・シリーズ名・児童書の分類から、版の種類を判定する。 */
 final class EditionClassifier {
 
+    static final String TRIAL = "お試し版";
     static final String CHILDREN = "児童向け";
     static final String MOVIE_COVER = "映画カバー";
     static final String COLLECTORS = "愛蔵版";
     static final String NEW_BINDING = "新装版";
 
+    private static final Pattern TRIAL_TEXT = Pattern.compile(
+            "(?:お試し|おためし)(?:版|読み)|(?:試し|ためし)読み|試読版|無料(?:お試し|おためし)");
     private static final Pattern CHILDREN_TEXT = Pattern.compile(
             "(?:つばさ|青い鳥|みらい|ジュニア|少年|ポプラポケット|フォア|偕成社|KK)文庫|ポプラキミノベル"
                     + "|10歳までに読みたい|(?:児童|こども|子ども|子供|ジュニア)(?:向け)?版");
@@ -40,6 +43,9 @@ final class EditionClassifier {
         List<String> seriesTexts = normalize(series.stream());
         List<String> texts = normalize(Stream.of(titles, editions, series).flatMap(List::stream));
         List<String> labels = new ArrayList<>();
+        if (matches(TRIAL_TEXT, texts)) {
+            labels.add(TRIAL);
+        }
         if (juvenile || matches(CHILDREN_TEXT, texts) || matches(CHILDREN_SERIES, seriesTexts)) {
             labels.add(CHILDREN);
         }
