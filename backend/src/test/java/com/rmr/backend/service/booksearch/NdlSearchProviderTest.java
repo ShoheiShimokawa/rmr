@@ -338,6 +338,19 @@ class NdlSearchProviderTest {
     }
 
     @Test
+    void labelsEditionsFromSeriesTitleAndJuvenileClass() {
+        BookSearchResult series = searchWithVolume("<dcndl:seriesTitle><rdf:Description>"
+                + "<rdf:value>角川つばさ文庫</rdf:value></rdf:Description></dcndl:seriesTitle>");
+        BookSearchResult juvenile = searchWithVolume(
+                "<dcterms:subject rdf:resource=\"http://id.ndl.go.jp/class/ndlc/Y8\"/>")
+                .withThumbnail("https://example.com/cover.jpg");
+
+        assertEquals(List.of("児童向け"), series.editionLabels());
+        assertEquals(List.of("児童向け"), juvenile.editionLabels());
+        assertEquals(List.of(), searchWithVolume("").editionLabels());
+    }
+
+    @Test
     void longQuerySkipsCreatorSearch() {
         String partial = record("R100", "働いていると本が読めなくなる理由を考える", null, null, null, "978-4-00-000011-2", "2024", "jpn", "019");
         RestTemplate restTemplate = restTemplateAnswering(q -> {
