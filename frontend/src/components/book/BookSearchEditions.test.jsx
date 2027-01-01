@@ -116,6 +116,18 @@ describe("BookSearch の外国語版・お試し版", () => {
     ).toBeInTheDocument();
   });
 
+  test("日本語の版に足りない著者名は、一覧に出さない外国語版からも補う", async () => {
+    renderAndSearch([
+      { ...japanese, author: null },
+      book("zh-same", "星の旅", "zh"),
+    ]);
+
+    expect(
+      await screen.findByRole("button", { name: toggleName, expanded: false })
+    ).toBeInTheDocument();
+    expect(screen.getByText("見本著者")).toBeInTheDocument();
+  });
+
   test("外国語版もお試し版も無ければボタンを出さない", async () => {
     renderAndSearch([japanese]);
 

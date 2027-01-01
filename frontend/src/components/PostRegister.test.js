@@ -8,6 +8,9 @@ import { useReadingDraft, useReadingDrafts } from "../hooks/useReadingDraft";
 import { useMyHighlights } from "../hooks/useHighlight";
 
 jest.mock("../api/book", () => ({ registerBook: jest.fn() }));
+jest.mock("../hooks/useFilledBook", () => ({
+  useFilledBook: (book) => ({ book }),
+}));
 jest.mock("../hooks/useReading", () => ({
   useReading: jest.fn(),
   useReadingsByUser: jest.fn(),

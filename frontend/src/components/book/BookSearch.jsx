@@ -5,7 +5,7 @@ import UserContext from "../UserProvider";
 import { findBooks } from "../../api/book";
 import { Paper, CircularProgress } from "@mui/material";
 import { SearchResultCard } from "./SearchResultCard";
-import { groupSearchResults } from "./bookGrouping";
+import { fillFromEditions, groupSearchResults } from "./bookGrouping";
 import { isBlank, toBookFromSearchResult } from "../../util";
 import InputBase from "@mui/material/InputBase";
 import IconButton from "@mui/material/IconButton";
@@ -273,7 +273,10 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
     setActiveSuggestionIndex(-1);
   };
 
-  const { main, others } = splitByEdition(books, searchedQuery);
+  const { main, others } = splitByEdition(
+    fillFromEditions(books),
+    searchedQuery
+  );
 
   const renderCards = (items) => (
     <div className="container mx-auto space-y-2">
