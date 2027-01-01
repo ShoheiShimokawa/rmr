@@ -43,6 +43,7 @@ jest.mock("./RelatedComments", () => ({
   hasThoughts: (post) => Boolean(post.reading?.thoughts?.trim()),
 }));
 jest.mock("./OtherVolumes", () => ({ OtherVolumes: () => null }));
+jest.mock("./WriteReviewButton", () => ({ WriteReviewButton: () => null }));
 
 const JA = "本棚・星・感想は、プロフィールなどで誰でも見られます";
 const EN =
@@ -131,29 +132,30 @@ describe("BookDetail", () => {
   });
 
   test("感想の窓にも公開範囲の説明を出す", async () => {
-    registerBook.mockResolvedValue({ data: { bookId: 1 } });
+    useReadingsByBook.mockReturnValue({ data: [readingOf("DONE")] });
     renderAs({ userId: 1 });
 
-    fireEvent.click(screen.getByText("Add bookshelf"));
-    fireEvent.click(screen.getByText("Completed!"));
+    fireEvent.click(screen.getByRole("button", { name: "感想を書く" }));
 
     expect(await screen.findByText("review form")).toBeInTheDocument();
-    expect(screen.getAllByText(JA)).toHaveLength(2);
-    expect(screen.getAllByText(EN)).toHaveLength(2);
+    expect(screen.getByText(JA)).toBeInTheDocument();
+    expect(screen.getByText(EN)).toBeInTheDocument();
   });
 
-  test("本棚にない本は、Completed!を押すと読了として保存してから感想の窓を出す", async () => {
+  test("本棚にない本は、Completed!を押すと読了として保存し、感想の窓は出さない", async () => {
     registerBook.mockResolvedValue({ data: { bookId: 1 } });
     renderAs({ userId: 1 });
 
     fireEvent.click(screen.getByText("Add bookshelf"));
     fireEvent.click(screen.getByText("Completed!"));
 
-    expect(await screen.findByText("review form")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(mockNotify).toHaveBeenCalledWith("Marked as completed.", "success")
+    );
     expect(registerReading).toHaveBeenCalledWith(completed, {
       sourceId: "sample-id",
     });
-    expect(mockNotify).toHaveBeenCalledWith("Marked as completed.", "success");
+    expect(screen.queryByText("review form")).not.toBeInTheDocument();
   });
 
   test.each(["NONE", "DOING"])(
@@ -165,12 +167,56 @@ describe("BookDetail", () => {
       fireEvent.click(screen.getByRole("button", { name: "more" }));
       fireEvent.click(screen.getByText("Completed!"));
 
-      expect(await screen.findByText("review form")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(mockNotify).toHaveBeenCalledWith(
+          "Marked as completed.",
+          "success"
+        )
+      );
       expect(registerReading).toHaveBeenCalledWith(completed, {
         sourceId: "sample-id",
       });
+      expect(screen.queryByText("review form")).not.toBeInTheDocument();
     }
   );
+
+  test("星も感想もない読了の本は、感想を書くを押したときだけ感想の窓を出す", async () => {
+    useReadingsByBook.mockReturnValue({ data: [readingOf("DONE")] });
+    renderAs({ userId: 1 });
+
+    expect(screen.queryByText("review form")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "感想を書く" }));
+
+    expect(await screen.findByText("review form")).toBeInTheDocument();
+    expect(registerReading).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["読みたい本", readingOf("NONE")],
+    ["読んでいる本", readingOf("DOING")],
+    ["星を付けた本", { ...readingOf("DONE"), rate: 4 }],
+    ["感想を書いた本", { ...readingOf("DONE"), thoughts: "good" }],
+  ])("%sには、感想を書くボタンを出さない", (_, reading) => {
+    useReadingsByBook.mockReturnValue({ data: [reading] });
+    renderAs({ userId: 1 });
+
+    expect(
+      screen.queryByRole("button", { name: "感想を書く" })
+    ).not.toBeInTheDocument();
+  });
+
+  test("本を探す画面から開いた本には、感想を書くボタンを重ねて出さない", () => {
+    useReadingsByBook.mockReturnValue({ data: [readingOf("DONE")] });
+    render(
+      <UserContext.Provider value={{ user: { userId: 1 } }}>
+        <BookDetail book={book} canWriteReview />
+      </UserContext.Provider>
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "感想を書く" })
+    ).not.toBeInTheDocument();
+  });
 
   test("保存に失敗したら失敗を知らせ、感想の窓は出さない", async () => {
     registerReading.mockRejectedValue(new Error("Network Error"));

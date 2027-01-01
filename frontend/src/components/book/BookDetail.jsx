@@ -77,7 +77,6 @@ const BookDetailContent = ({
   const [open, setOpen] = useState(false);
   const [openRegister, setOpenRegister] = useState(false);
   const { user } = useContext(UserContext);
-  const [bookForReading, setBookForReading] = useState();
   const { notify } = useNotify();
   const [openAdd, setOpenAdd] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -112,7 +111,7 @@ const BookDetailContent = ({
   const { saveDraft, deleteDraft, status: draftStatus } = useReadingDraft(
     user?.userId
   );
-  const draftBookId = myReading?.book?.bookId ?? bookForReading?.bookId;
+  const draftBookId = myReading?.book?.bookId;
   const draft = drafts.find((d) => d.book.bookId === draftBookId);
   const draftLabel = draftStatusLabel(draftStatus, !!draft);
   const handleDraftChange = useCallback(
@@ -164,7 +163,6 @@ const BookDetailContent = ({
       notify("Failure add this book to your bookshelf.", "error");
     }
   };
-  // 読了として保存してから、感想の窓を開く
   const completeReading = async (bookId) => {
     await registerReading(
       {
@@ -179,7 +177,6 @@ const BookDetailContent = ({
     );
     updated && updated();
     notify("Marked as completed.", "success");
-    handleRegister();
   };
 
   const handleDoneReading = async () => {
@@ -265,7 +262,6 @@ const BookDetailContent = ({
     try {
       setIsSubmitting(true);
       const result = await registerBook(book);
-      setBookForReading(result.data);
       await completeReading(result.data.bookId);
     } catch (error) {
       notify("Failed to mark as completed.", "error");
@@ -311,7 +307,6 @@ const BookDetailContent = ({
           </div>
         ) : (
           <ReadingRegister
-            book={bookForReading}
             sourceId={book.id}
             updated={() => {
               if (draftBookId) {
@@ -424,6 +419,21 @@ const BookDetailContent = ({
                 )
               )}
             </div>
+            {visible &&
+              !canWriteReview &&
+              myReading?.statusType === "DONE" &&
+              !myReading.rate &&
+              !myReading.thoughts && (
+                <div className="flex justify-center mt-2">
+                  <PrimaryButton
+                    lang="ja"
+                    endIcon={<FaPenNib />}
+                    onClick={handleRegister}
+                  >
+                    感想を書く
+                  </PrimaryButton>
+                </div>
+              )}
             <Menu
               className="absolute bottom-0"
               // id="long-menu"
