@@ -15,7 +15,6 @@ import { ContributionMap } from "./ContributionMap";
 import { motion } from "framer-motion";
 import {
   Avatar,
-  Button,
   IconButton,
   Tooltip,
 } from "@mui/material";
@@ -26,8 +25,9 @@ import XIcon from "@mui/icons-material/X";
 import FacebookIcon from "@mui/icons-material/Facebook";
 import LinkIcon from "@mui/icons-material/Link";
 import { PrimaryButton } from "../ui/PrimaryButton";
+import { SOFT_BUTTON } from "../ui/softButton";
 
-export const Profile = ({ account, onAccountChange }) => {
+export const Profile = ({ account, onAccountChange, extraAction }) => {
   const userId = account.userId;
   const { user, setUser } = useContext(UserContext);
   const [open, setOpen] = useState(false);
@@ -142,109 +142,80 @@ export const Profile = ({ account, onAccountChange }) => {
           >
             <Follower userId={userId && userId} />
           </CustomDialog>
-          <div className="relative w-full flex items-start ml-2">
-            <Avatar src={account.picture} sx={{ width: 90, height: 90 }} />
-            <div className="absolute right-10 top-10">
-              <motion.div whileTap={{ scale: 0.95 }}>
-                {user && userId === user.userId ? (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<SettingsIcon />}
-                    onClick={handleChangeOpen}
-                    sx={{
-                      textTransform: "none",
-                      color: "text.secondary",
-                      borderColor: "text.secondary",
-                      fontFamily: "'Nunito sans'",
-                      fontWeight: "bold",
-                      "&:hover": {
-                        bgcolor: "action.hover",
-                        borderColor: "text.secondary",
-                      },
-                    }}
-                  >
-                    Edit
-                  </Button>
-                ) : !isFollowed ? (
-                  <PrimaryButton
-                    size="small"
-                    sx={{ fontFamily: "'Nunito sans'" }}
-                    onClick={() => handleFollow(account.userId)}
-                    disabled={followMutation.isPending}
-                  >
-                    Follow
-                  </PrimaryButton>
-                ) : (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    sx={{
-                      textTransform: "none",
-                      borderColor: "text.secondary",
-                      fontWeight: "bold",
-                      fontFamily: "'Nunito sans'",
-                      color: "text.secondary",
-                      "&:hover": {
-                        bgcolor: "action.hover",
-                        borderColor: "text.secondary",
-                      },
-                    }}
-                    onClick={() =>
-                      handleCancelFollow(followed && followed.id)
-                    }
-                    disabled={unfollowMutation.isPending}
-                  >
-                    Followed
-                  </Button>
-                )}
-              </motion.div>
-            </div>
-          </div>
-          <div className="ml-2 ">
-            <div className="text-xl mt-3 font-bold font-soft">
-              {account.name}
-            </div>
-            <div className="text-zinc-500 dark:text-zinc-400 font-soft text-lg">
-              @{account.handle}
-            </div>
-          </div>
-          <div className=" mt-2  mb-2 ml-2 font-soft  break-words">
-            {account.description}
-          </div>
-          <div className="flex mb-2">
-            {" "}
-            <motion.div whileTap={{ scale: 0.9 }}>
-              <div className="flex hover:text-zinc-500 dark:hover:text-zinc-400 cursor-pointer ml-2">
-                <div
-                  className="mr-1 font-soft text-sm flex"
-                  onClick={handleSelectFollow}
-                >
-                  <div className="font-bold mr-1">
-                    {follows.length !== 0 ? follows.length : 0}{" "}
-                  </div>
-                  follows
+          <div className="flex items-center gap-4">
+            <Avatar src={account.picture} sx={{ width: 72, height: 72 }} />
+            <div className="min-w-0 font-soft">
+              <div className="text-[22px] leading-7 font-bold break-words">
+                {account.name}
+              </div>
+              <div className="text-[13px] leading-5 text-zinc-500 dark:text-zinc-400">
+                <div className="break-all">@{account.handle}</div>
+                <div className="flex gap-3">
+                  <motion.div whileTap={{ scale: 0.95 }}>
+                    <div
+                      className="cursor-pointer py-3 -my-3 hover:underline"
+                      onClick={handleSelectFollow}
+                    >
+                      {follows.length} follows
+                    </div>
+                  </motion.div>
+                  <motion.div whileTap={{ scale: 0.95 }}>
+                    <div
+                      className="cursor-pointer py-3 -my-3 hover:underline"
+                      onClick={handleSelectFollower}
+                    >
+                      {followers.length} followers
+                    </div>
+                  </motion.div>
                 </div>
               </div>
-            </motion.div>
-            <div className="flex ml-2">
-              <motion.div whileTap={{ scale: 0.9 }}>
-                <div
-                  className="flex hover:text-zinc-500 dark:hover:text-zinc-400 cursor-pointer"
-                  onClick={handleSelectFollower}
-                >
-                  <div className="mr-1 font-soft text-sm flex">
-                    <div className="font-bold mr-1">
-                      {followers.length !== 0 ? followers.length : 0}
-                    </div>{" "}
-                    followers
-                  </div>
-                </div>
-              </motion.div>
             </div>
           </div>
+          {account.description && (
+            <div className="mt-4 font-soft text-[15px] leading-relaxed break-words">
+              {account.description}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2 mt-4">
+            <motion.div whileTap={{ scale: 0.95 }}>
+              {user && userId === user.userId ? (
+                <button
+                  type="button"
+                  className={SOFT_BUTTON}
+                  onClick={handleChangeOpen}
+                >
+                  <SettingsIcon sx={{ fontSize: 20 }} />
+                  Edit
+                </button>
+              ) : !isFollowed ? (
+                <PrimaryButton
+                  disableElevation
+                  sx={{
+                    height: 44,
+                    px: 3,
+                    borderRadius: 9999,
+                    fontFamily: "'Nunito sans'",
+                  }}
+                  onClick={() => handleFollow(account.userId)}
+                  disabled={followMutation.isPending}
+                >
+                  Follow
+                </PrimaryButton>
+              ) : (
+                <button
+                  type="button"
+                  className={SOFT_BUTTON}
+                  onClick={() => handleCancelFollow(followed && followed.id)}
+                  disabled={unfollowMutation.isPending}
+                >
+                  Followed
+                </button>
+              )}
+            </motion.div>
+            {extraAction}
+          </div>
           {(account.x || account.facebook || account.link) && (
-            <div className="ml-1 mb-2 flex">
+            <div className="-ml-3 mt-2 flex">
               {account.x && (
                 <Tooltip title={`@${account.x}`} arrow>
                   <IconButton
@@ -288,7 +259,8 @@ export const Profile = ({ account, onAccountChange }) => {
               )}
             </div>
           )}
-          <div className="w-full overflow-x-auto">
+          {/* 月の文字の上にある3pxの空きを含めて、上の間隔を約32pxにする */}
+          <div className="w-full overflow-x-auto overflow-y-hidden mt-7 mb-8">
             <div className="min-w-[600px]">
               <ContributionMap userId={userId && userId} />
             </div>

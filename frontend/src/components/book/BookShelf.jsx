@@ -73,15 +73,17 @@ export const BookShelf = ({ account, onClick }) => {
   ].filter((row) => row.books.length !== 0);
 
   const renderRow = ({ label, books }) => (
-    <div className="w-full overflow-x-auto px-2 py-1">
+    <div className="w-full overflow-x-auto py-1">
       <div className="text-lg mb-2 font-medium font-soft">{label}</div>
-      <BookArray
-        books={books}
-        handleSelect={handleSelect}
-        onClick={onClick}
-        width={"80px"}
-        height={"120px"}
-      />
+      <div className="-ml-2">
+        <BookArray
+          books={books}
+          handleSelect={handleSelect}
+          onClick={onClick}
+          width={"80px"}
+          height={"120px"}
+        />
+      </div>
     </div>
   );
 
@@ -118,7 +120,7 @@ export const BookShelf = ({ account, onClick }) => {
         )}
         {[...genreRows, ...statusRows].map((row, index) => (
           <React.Fragment key={row.label}>
-            {index !== 0 && <Divider sx={{ height: "auto", m: 1 }} />}
+            {index !== 0 && <Divider sx={{ height: "auto", my: 1 }} />}
             {renderRow(row)}
           </React.Fragment>
         ))}

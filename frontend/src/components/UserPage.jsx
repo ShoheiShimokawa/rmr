@@ -31,6 +31,7 @@ import { useNotify } from "../hooks/NotifyProvider";
 import { motion } from "framer-motion";
 import { Helmet } from "react-helmet-async";
 import { ProfileHighlights } from "./highlight/ProfileHighlights";
+import { SOFT_BUTTON } from "../ui/softButton";
 
 export const UserPage = () => {
   const { handle } = useParams();
@@ -89,7 +90,7 @@ export const UserPage = () => {
   const TabPanel = ({ children, value, index }) => {
     return (
       <div hidden={value !== index}>
-        {value === index && <Box p={1}>{children}</Box>}
+        {value === index && <Box py={1}>{children}</Box>}
       </div>
     );
   };
@@ -188,15 +189,8 @@ export const UserPage = () => {
         animate={{ opacity: 1 }}
         transition={{ duration: 0.4, ease: "easeOut" }}
       >
-        <Box
-          sx={{
-            bgcolor: "background.paper",
-            borderRadius: 2,
-            boxShadow: 1,
-            p: 2,
-          }}
-        >
-          {isPublicView ? (
+        <Box sx={{ px: 1.5, py: 1 }}>
+          {isPublicView && (
             <Alert severity="info" sx={{ mb: 2 }}>
               <div className="font-soft">
                 ログインしていない人に見える画面です。本棚は
@@ -213,26 +207,6 @@ export const UserPage = () => {
                 自分の表示に戻る
               </Button>
             </Alert>
-          ) : (
-            isOwner &&
-            account && (
-              <div className="flex justify-end mb-2">
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={<VisibilityOutlinedIcon />}
-                  onClick={showPublicView}
-                  sx={{
-                    textTransform: "none",
-                    color: "text.secondary",
-                    borderColor: "text.secondary",
-                    fontWeight: "bold",
-                  }}
-                >
-                  ほかの人からの見え方
-                </Button>
-              </div>
-            )
           )}
           {/* プロフィールが届くまではタブも出さず、上下を同時に表示する */}
           {!account && loading ? (
@@ -246,9 +220,24 @@ export const UserPage = () => {
               {/* 表示を切り替えたら、開いている窓などの状態を引き継がない */}
               <div key={isPublicView ? "public" : "own"}>
                 {account && (
-                  <Profile account={account} onAccountChange={setAccount} />
+                  <Profile
+                    account={account}
+                    onAccountChange={setAccount}
+                    extraAction={
+                      isOwner &&
+                      !isPublicView && (
+                        <button
+                          type="button"
+                          className={SOFT_BUTTON}
+                          onClick={showPublicView}
+                        >
+                          <VisibilityOutlinedIcon sx={{ fontSize: 20 }} />
+                          ほかの人からの見え方
+                        </button>
+                      )
+                    }
+                  />
                 )}
-                <Divider />
                 <Tabs
                   value={activeIndex}
                   onChange={handleTabChange}
@@ -271,6 +260,9 @@ export const UserPage = () => {
                         fontWeight: "bold",
                         fontFamily: "'Nunito sans'",
                         minHeight: 48,
+                        minWidth: 0,
+                        px: 0,
+                        mr: 3,
                       }}
                     />
                   ))}
