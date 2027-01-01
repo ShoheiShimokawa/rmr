@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import UserContext from "../UserProvider";
 import { BookDetail } from "./BookDetail";
 import { registerBook } from "../../api/book";
@@ -46,7 +47,9 @@ jest.mock("./RelatedComments", () => ({
   hasThoughts: (post) => Boolean(post.reading?.thoughts?.trim()),
 }));
 jest.mock("./OtherVolumes", () => ({ OtherVolumes: () => null }));
-jest.mock("./WriteReviewButton", () => ({ WriteReviewButton: () => null }));
+jest.mock("./WriteReviewButton", () => ({
+  WriteReviewButton: () => <div>write review button</div>,
+}));
 
 const JA = "本棚・星・感想は、プロフィールなどで誰でも見られます";
 const EN =
@@ -296,5 +299,99 @@ describe("BookDetail", () => {
 
     expect(await screen.findByText("review form")).toBeInTheDocument();
     expect(registerReading).not.toHaveBeenCalled();
+  });
+});
+
+describe("投稿済みの本", () => {
+  const me = { userId: 1, name: "reader" };
+  const postOf = (reading, overrides) => ({
+    postId: 1,
+    user: { userId: 1 },
+    registerDate: "2026-01-01T00:00:00Z",
+    reading: {
+      readingId: 10,
+      statusType: "DONE",
+      rate: 4,
+      thoughts: "何度も読み返したくなる話",
+      book: { bookId: 7 },
+      ...reading,
+    },
+    ...overrides,
+  });
+
+  const Destination = () => {
+    const { pathname, search, state } = useLocation();
+    return <p>{`${pathname}${search} ${JSON.stringify(state)}`}</p>;
+  };
+
+  const renderWith = (posts, props) => {
+    usePostsByBook.mockReturnValue({ data: posts });
+    return render(
+      <UserContext.Provider value={{ user: me }}>
+        <MemoryRouter initialEntries={["/book"]}>
+          <Routes>
+            <Route path="/book" element={<BookDetail book={book} {...props} />} />
+            <Route path="/postRegister" element={<Destination />} />
+          </Routes>
+        </MemoryRouter>
+      </UserContext.Provider>
+    );
+  };
+
+  beforeEach(() => {
+    useRequireLogin.mockReturnValue({
+      isLoggedIn: () => true,
+      LoginDialog: () => null,
+      showLoginDialog: false,
+    });
+    useReading.mockReturnValue({});
+    useReadingsByBook.mockReturnValue({ data: [] });
+    useReadingDrafts.mockReturnValue({ data: [] });
+    useReadingDraft.mockReturnValue({});
+  });
+
+  test("書くボタンの代わりに、自分の感想と編集の入口を出す", () => {
+    renderWith([postOf()], { canWriteReview: true });
+
+    expect(screen.getByText("投稿済み")).toBeInTheDocument();
+    expect(screen.getByText("何度も読み返したくなる話")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "編集" })).toBeInTheDocument();
+    expect(screen.queryByText("write review button")).not.toBeInTheDocument();
+  });
+
+  test("星だけの投稿は、感想を書き足す入口にする", () => {
+    renderWith([postOf({ thoughts: "" })], { canWriteReview: true });
+
+    expect(
+      screen.getByRole("button", { name: "感想を書き足す" })
+    ).toBeInTheDocument();
+  });
+
+  test.each([
+    ["他の人の投稿しかない本", postOf({}, { user: { userId: 2 } })],
+    ["本棚から消した本", postOf({ statusType: "INVALID" })],
+  ])("%sは、今までどおり書くボタンを出す", (_, post) => {
+    renderWith([post], { canWriteReview: true });
+
+    expect(screen.getByText("write review button")).toBeInTheDocument();
+    expect(screen.queryByText("投稿済み")).not.toBeInTheDocument();
+  });
+
+  test("編集は、投稿した版を指定して投稿画面を開く", () => {
+    renderWith([postOf()]);
+
+    fireEvent.click(screen.getByRole("button", { name: "編集" }));
+
+    expect(screen.getByText("/postRegister?bookId=7 null")).toBeInTheDocument();
+  });
+
+  test("本を探す画面からの編集は、検索も渡す", () => {
+    renderWith([postOf()], { canWriteReview: true });
+
+    fireEvent.click(screen.getByRole("button", { name: "編集" }));
+
+    expect(
+      screen.getByText('/postRegister?bookId=7 {"search":null}')
+    ).toBeInTheDocument();
   });
 });

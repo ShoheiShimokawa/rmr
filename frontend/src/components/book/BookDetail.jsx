@@ -44,6 +44,7 @@ import { PrimaryButton } from "../../ui/PrimaryButton";
 import { BookHighlightsSection } from "../highlight/BookHighlightsSection";
 import { useFilledBook } from "../../hooks/useFilledBook";
 import { WriteReviewButton } from "./WriteReviewButton";
+import { latestPostBy, MyReviewCard } from "./MyReviewCard";
 
 const bookKey = (book) => book?.id ?? book?.isbn ?? book?.bookId;
 
@@ -107,6 +108,8 @@ const BookDetailContent = ({
         : undefined,
     [readingsForBook, user]
   );
+
+  const myPost = latestPostBy(posts, user?.userId);
 
   // Reviewダイアログの入力を下書きとして自動保存する
   const { data: drafts = [], isLoading: loadingDrafts } = useReadingDrafts(
@@ -376,7 +379,12 @@ const BookDetailContent = ({
         )}
       </CustomDialog>
       <BookWithDesc book={book} maxLength={100} />
-      {canWriteReview && <WriteReviewButton book={book} />}
+      {visible && myPost && (
+        <MyReviewCard post={myPost} keepSearch={canWriteReview} />
+      )}
+      {canWriteReview && !myPost && !(user && loadingPosts) && (
+        <WriteReviewButton book={book} />
+      )}
       <div className="flex place-items-center  mt-2 ml-1 mb-1">
         <div className="text-xs mr-1 text-stone-600 dark:text-stone-300">
           Genre:{" "}
@@ -465,6 +473,7 @@ const BookDetailContent = ({
             </div>
             {visible &&
               !canWriteReview &&
+              !myPost &&
               myReading?.statusType === "DONE" &&
               !myReading.rate &&
               !myReading.thoughts && (
