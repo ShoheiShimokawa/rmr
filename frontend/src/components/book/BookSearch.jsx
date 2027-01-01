@@ -362,7 +362,7 @@ export const BookSearch = ({
       : [];
 
   const renderCards = (items) => (
-    <div className="container mx-auto space-y-2">
+    <div className={`container mx-auto ${embedded ? "" : "px-3"}`}>
       {groupSearchResults(items).map(({ key, comic, editions }) => (
         <SearchResultCard
           key={key}
@@ -388,27 +388,38 @@ export const BookSearch = ({
         />
       </CustomDialog>
       {!embedded && (
-        <div className="text-2xl font-soft font-bold ml-4 mt-4 mb-4 flex justify-center">
-          Explore Books📚
-        </div>
+        <h1 className="text-2xl font-soft font-bold mx-3 mt-4 mb-4">
+          Explore Books
+        </h1>
       )}
       <div className="my-1">
         <div
           style={{
             position: "relative",
-            ...(embedded ? undefined : { maxWidth: "400px", margin: "0 auto" }),
+            ...(embedded ? undefined : { margin: "0 12px" }),
           }}
         >
           <Paper
             component="form"
+            elevation={0}
             sx={{
-              p: "2px 4px",
+              p: "2px 8px",
               display: "flex",
+              alignItems: "center",
+              minHeight: 48,
+              borderRadius: 999,
+              bgcolor: "action.hover",
+              backgroundImage: "none",
               mb: 2,
             }}
           >
             <InputBase
-              sx={{ ml: 1, flex: 1 }}
+              sx={{
+                ml: 1,
+                flex: 1,
+                fontFamily: "inherit",
+                "& input::placeholder": { color: "text.secondary", opacity: 1 },
+              }}
               placeholder="Search books by title or author"
               value={query}
               onChange={handleQueryChange}
@@ -507,6 +518,15 @@ export const BookSearch = ({
                   size="small"
                   value={category}
                   onChange={(event, value) => value && setCategory(value)}
+                  sx={{
+                    gap: 1,
+                    "& .MuiToggleButton-root": {
+                      border: 0,
+                      borderRadius: 999,
+                      minHeight: 44,
+                      textTransform: "none",
+                    },
+                  }}
                 >
                   {categories.map(({ value, label, count }) => (
                     <ToggleButton key={value} value={value} sx={{ px: 2 }}>

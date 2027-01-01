@@ -52,8 +52,11 @@ export const SearchResultCard = ({
     <motion.div whileTap={{ scale: 0.98 }}>
       <Card
         className="cursor-pointer"
+        elevation={0}
         sx={{
           maxWidth: 800,
+          bgcolor: "transparent",
+          backgroundImage: "none",
           transition: "0.3s ease",
           "&:hover": {
             filter: (theme) =>
@@ -64,13 +67,13 @@ export const SearchResultCard = ({
         }}
         onClick={() => onSelect(book)}
       >
-        <CardContent>
-          <div className="flex gap-6">
+        <CardContent sx={{ px: 0 }}>
+          <div className="flex gap-4">
             <div className="flex-shrink-0">
               <Book key={book.thumbnail} src={book.thumbnail} />
             </div>
-            <div className="ml-2 text-sm">
-              <div className="font-soft">{book.title}</div>
+            <div className="min-w-0 text-sm">
+              <div className="text-base font-soft font-bold leading-snug">{book.title}</div>
               <div className="text-zinc-500 dark:text-zinc-300 mt-2 text-sm font-soft">
                 {book.author || ""}
               </div>
