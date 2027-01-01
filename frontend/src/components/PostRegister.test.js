@@ -77,10 +77,10 @@ describe("PostRegister", () => {
     setReadings({});
   });
 
-  const renderPage = () =>
+  const renderPage = (state) =>
     render(
       <UserContext.Provider value={{ user: { userId: 1, handle: "sample" } }}>
-        <MemoryRouter initialEntries={["/postRegister"]}>
+        <MemoryRouter initialEntries={[{ pathname: "/postRegister", state }]}>
           <Routes>
             <Route path="/postRegister" element={<PostRegister />} />
             <Route path="/sample" element={<p>my page</p>} />
@@ -143,6 +143,23 @@ describe("PostRegister", () => {
     expect(await screen.findByRole("button", { name: "Post" })).toBeInTheDocument();
     expect(screen.getByDisplayValue("good")).toBeInTheDocument();
     expect(screen.queryByText(POSTED)).not.toBeInTheDocument();
+  });
+
+  test("引き継いだ本は、選ばれた状態で感想の入力から始まる", async () => {
+    renderPage({ book: { id: "sample-id" } });
+
+    expect(
+      await screen.findByPlaceholderText("Share your thoughts or feelings!")
+    ).toBeInTheDocument();
+    expect(registerBook).toHaveBeenCalledWith({ id: "sample-id" });
+  });
+
+  test("引き継いだ本を準備できなければ、本を選ぶ画面を出す", async () => {
+    registerBook.mockRejectedValue(new Error("Network Error"));
+
+    renderPage({ book: { id: "sample-id" } });
+
+    expect(await screen.findByText("pick from search")).toBeInTheDocument();
   });
 
   test("本棚に1冊もなければ、最初の本の案内を出す", () => {

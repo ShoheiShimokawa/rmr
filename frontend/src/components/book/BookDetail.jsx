@@ -42,6 +42,7 @@ import { RelatedComments, hasThoughts } from "./RelatedComments";
 import { PrimaryButton } from "../../ui/PrimaryButton";
 import { BookHighlightsSection } from "../highlight/BookHighlightsSection";
 import { useFilledBook } from "../../hooks/useFilledBook";
+import { WriteReviewButton } from "./WriteReviewButton";
 
 const bookKey = (book) => book?.id ?? book?.isbn ?? book?.bookId;
 
@@ -68,6 +69,7 @@ const BookDetailContent = ({
   visible = true,
   editionBookIds,
   onSelectVolume,
+  canWriteReview,
 }) => {
   const { book, ref: bookRef } = useFilledBook(original);
   const [anchorEl, setAnchorEl] = useState(null);
@@ -342,6 +344,7 @@ const BookDetailContent = ({
         )}
       </CustomDialog>
       <BookWithDesc book={book} maxLength={100} />
+      {canWriteReview && <WriteReviewButton book={book} />}
       <div className="flex place-items-center  mt-2 ml-1 mb-1">
         <div className="text-xs mr-1 text-stone-600 dark:text-stone-300">
           Genre:{" "}

@@ -21,6 +21,7 @@ import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import PersonOutlineRoundedIcon from "@mui/icons-material/PersonOutlineRounded";
 import { useThemeMode } from "../hooks/ThemeModeProvider";
 import { useRequireLogin } from "../hooks/useRequireLogin";
+import { useOpenPost } from "../hooks/useOpenPost";
 
 const items = [
   {
@@ -104,9 +105,7 @@ export const Sidebar = ({ mobile = false }) => {
   const navigate = useNavigate();
   const { user, isLoggedIn, LoginDialog, showLoginDialog } = useRequireLogin();
 
-  const handlePostClick = () => {
-    if (isLoggedIn()) navigate("/postRegister");
-  };
+  const handlePostClick = useOpenPost(isLoggedIn);
 
   const handleMyPageClick = () => {
     if (isLoggedIn()) navigate(`/${user.handle}`);

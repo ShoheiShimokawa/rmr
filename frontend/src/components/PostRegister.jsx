@@ -8,7 +8,7 @@ import {
   useMemo,
   useRef,
 } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Alert, Box, CircularProgress, Divider, IconButton } from "@mui/material";
 import { PrimaryButton } from "../ui/PrimaryButton";
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
@@ -78,7 +78,13 @@ export const PostRegister = () => {
   const { registerReading, deleteReading } = useReading();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [selectedBook, setSelectedBook] = useState(null);
+  // 本を探す画面から引き継いだ本と検索
+  const handedBook = useRef(location.state?.book ?? null);
+  const handedSearch = useRef(location.state?.search ?? null);
+  const [tracksSearch, setTracksSearch] = useState(() => !!location.state?.search);
+  const [preparing, setPreparing] = useState(() => !!location.state?.book);
   // 直前に投稿した本の題名。次の本を選ぶまでお知らせに出す。
   const [postedTitle, setPostedTitle] = useState(null);
   // Review/Quotesはここからワンタップで切り替える。初期タブは選んだ本の読書状態で決める。
@@ -145,6 +151,27 @@ export const PostRegister = () => {
       setSelectedBook(reading.book);
     }
   }, [searchParams, readings, loadingReadings]);
+
+  useEffect(() => {
+    const book = handedBook.current;
+    if (!book) return;
+    handedBook.current = null;
+    const prepare = async () => {
+      try {
+        const result = await registerBook(book);
+        setSelectedBook(result.data);
+      } catch (error) {
+        notify("Failed to add this book.", "error");
+      } finally {
+        setPreparing(false);
+      }
+    };
+    prepare();
+  }, [notify]);
+
+  const handleSearchChange = useCallback((search) => {
+    handedSearch.current = search;
+  }, []);
 
   // 本を選び直したら、前の本の楽観的なステータス表示を引き継がず、初期タブは常にReviewにする。
   useEffect(() => {
@@ -268,6 +295,11 @@ export const PostRegister = () => {
       setPostedTitle(selectedBook.title);
     }
     setSelectedBook(null);
+    handedSearch.current = null;
+    setTracksSearch(false);
+    if (location.state) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
   };
 
   // Discardは下書きだけ消し、本の選択は解除しない(押し間違いやすいので確認を挟む)
@@ -297,7 +329,13 @@ export const PostRegister = () => {
             p: 2,
           }}
         >
-          {!selectedBook && (
+          {preparing && (
+            <div className="flex justify-center items-center min-h-[300px]">
+              <CircularProgress />
+            </div>
+          )}
+
+          {!preparing && !selectedBook && (
             <>
               {postedTitle ? (
                 <Alert severity="success" sx={{ mb: 2 }}>
@@ -321,6 +359,8 @@ export const PostRegister = () => {
                 embedded
                 fromPost={handleBookFromSearch}
                 onResultsChange={setShowingSearchResults}
+                initialSearch={handedSearch.current}
+                onSearchChange={tracksSearch ? handleSearchChange : undefined}
               />
               {!showingSearchResults && (
                 <div className="mt-1 mb-2">
