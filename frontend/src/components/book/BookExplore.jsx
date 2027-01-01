@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Box, Divider } from "@mui/material";
 import UserContext from "../UserProvider";
 import { BookSearch } from "./BookSearch";
@@ -10,6 +10,7 @@ import {
   usePopularBooks,
   useFollowingBooks,
 } from "../../hooks/useBookDiscovery";
+import { setCurrentSearch, takeHandoff } from "../../hooks/bookHandoff";
 
 /**
  * /bookページ。検索窓の下に発見セクション(評価の高い本・今読まれている本・フォロー中の人の本)を
@@ -25,6 +26,12 @@ export const BookExplore = () => {
   const { data: topRated = [], isLoading: loadingTopRated } = useTopRatedBooks();
   const { data: popular = [], isLoading: loadingPopular } = usePopularBooks();
   const { data: following = [], isLoading: loadingFollowing } = useFollowingBooks(user?.userId);
+
+  // 開き直したら、前に預けた内容は捨てる。離れたら表示中の検索も忘れる。
+  useEffect(() => {
+    takeHandoff();
+    return () => setCurrentSearch(null);
+  }, []);
 
   const handleSelect = (book, ids) => {
     setSelectedBook(book);
@@ -88,10 +95,18 @@ export const BookExplore = () => {
   return (
     <div>
       <CustomDialog open={open} title="detail" onClose={() => setOpen(false)}>
-        <BookDetail book={selectedBook} editionBookIds={editionBookIds} />
+        <BookDetail
+          book={selectedBook}
+          editionBookIds={editionBookIds}
+          canWriteReview
+        />
       </CustomDialog>
 
-      <BookSearch onResultsChange={setSearching} />
+      <BookSearch
+        onResultsChange={setSearching}
+        onSearchChange={setCurrentSearch}
+        canWriteReview
+      />
 
       {!searching && sections.length > 0 && (
         <Box sx={{ bgcolor: "background.paper", borderRadius: 2, boxShadow: 1 }}>

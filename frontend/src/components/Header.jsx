@@ -24,6 +24,7 @@ import NotificationsNoneRoundedIcon from "@mui/icons-material/NotificationsNoneR
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import { useRequireLogin } from "../hooks/useRequireLogin";
+import { useOpenPost } from "../hooks/useOpenPost";
 import { useThemeMode } from "../hooks/ThemeModeProvider";
 import { IOSSwitch } from "../ui/IOSSwitch";
 import { PrimaryButton } from "../ui/PrimaryButton";
@@ -85,11 +86,9 @@ export const Header = () => {
     handleClose();
     notify("Logged out successfully.", "success");
   };
+  const openPost = useOpenPost(isLoggedIn);
   const handlePostClick = () => {
-    if (isLoggedIn()) {
-      navigate("/PostRegister");
-      handleClose();
-    }
+    if (openPost()) handleClose();
   };
   const handleNotificationClick = () => {
     if (isLoggedIn()) {

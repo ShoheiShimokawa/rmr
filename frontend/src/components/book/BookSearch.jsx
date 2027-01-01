@@ -125,13 +125,28 @@ export const splitByEdition = (items, query) => {
  * 本の検索窓と結果一覧。embeddedを渡すと見出しを省き、幅いっぱいに広がる
  * (PostRegisterへの埋め込み用)。onResultsChangeで検索結果を表示中かどうかを
  * 呼び出し元へ伝える(入力が空の間はfalse)。
+ * onSearchChangeは検索の言葉と結果を伝え、それをinitialSearchに渡すと復元する
+ * (言葉に対する結果がなければ検索する)。
  */
-export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
-  const [query, setQuery] = useState("");
+export const BookSearch = ({
+  fromPost,
+  embedded,
+  onResultsChange,
+  initialSearch,
+  onSearchChange,
+  canWriteReview,
+}) => {
+  const restored =
+    initialSearch && initialSearch.searchedQuery === initialSearch.query
+      ? initialSearch
+      : null;
+  const [query, setQuery] = useState(initialSearch?.query ?? "");
   const { notify } = useNotify();
-  const [books, setBooks] = useState([]);
-  const [searchedQuery, setSearchedQuery] = useState("");
-  const [showOthers, setShowOthers] = useState(false);
+  const [books, setBooks] = useState(restored?.books ?? []);
+  const [searchedQuery, setSearchedQuery] = useState(
+    restored?.searchedQuery ?? ""
+  );
+  const [showOthers, setShowOthers] = useState(restored?.showOthers ?? false);
   const [selectedBook, setSelectedBook] = useState();
   const [loading, setLoading] = useState(false);
   const { user } = useContext(UserContext);
@@ -139,7 +154,7 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
   const postCounts = usePostCounts(books);
   const [myReading, setMyReading] = useState();
   const [open, setOpen] = useState(false);
-  const [iniSearch, setIniSearch] = useState(false);
+  const [iniSearch, setIniSearch] = useState(Boolean(restored));
   // ログイン状態に関係なく、ブラウザのlocaleから一度だけ算出する
   // (以前はログイン時にしか算出しておらず、未ログイン時の検索でcountryが
   // 送られず壊れていた)。セッション中に変わるものではないのでsetterは使わない
@@ -158,6 +173,20 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
   useEffect(() => {
     onResultsChange && onResultsChange(!isBlank(query));
   }, [query, onResultsChange]);
+
+  useEffect(() => {
+    onSearchChange &&
+      onSearchChange(
+        isBlank(query)
+          ? null
+          : {
+              query,
+              books,
+              searchedQuery: iniSearch ? searchedQuery : null,
+              showOthers,
+            }
+      );
+  }, [query, books, searchedQuery, iniSearch, showOthers, onSearchChange]);
 
   const handleOpenDetail = (selectedBook) => {
     setSelectedBook(toBookFromSearchResult(selectedBook));
@@ -205,6 +234,12 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (initialSearch && !restored) searchBooks(initialSearch.query);
+    // マウント時に一度だけ実行する
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 引数を省略すると入力欄の現在値で検索する(候補選択時は選んだ文字列を明示的に渡す)。
   const handleSearch = (searchQuery = query) => {
@@ -298,7 +333,11 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
   return (
     <div>
       <CustomDialog open={open} title="detail" onClose={handleCloseDetail}>
-        <BookDetail reading={myReading} book={selectedBook} />
+        <BookDetail
+          reading={myReading}
+          book={selectedBook}
+          canWriteReview={canWriteReview}
+        />
       </CustomDialog>
       {!embedded && (
         <div className="text-2xl font-soft font-bold ml-4 mt-4 mb-4 flex justify-center">
