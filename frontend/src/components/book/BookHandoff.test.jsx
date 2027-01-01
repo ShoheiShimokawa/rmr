@@ -27,6 +27,7 @@ jest.mock("framer-motion", () => ({
 }));
 jest.mock("./Book", () => ({ Book: () => null }));
 jest.mock("./BookDetail", () => ({ BookDetail: () => null }));
+jest.mock("../Login", () => ({ Login: () => null }));
 
 const found = { sourceId: "a", title: "星の旅", author: "見本著者", language: "ja" };
 const search = {

@@ -45,6 +45,7 @@ import { BookHighlightsSection } from "../highlight/BookHighlightsSection";
 import { useFilledBook } from "../../hooks/useFilledBook";
 import { WriteReviewButton } from "./WriteReviewButton";
 import { latestPostBy, MyReviewCard } from "./MyReviewCard";
+import { useBookLogin } from "./useBookLogin";
 
 const bookKey = (book) => book?.id ?? book?.isbn ?? book?.bookId;
 
@@ -83,6 +84,7 @@ const BookDetailContent = ({
   const [openAdd, setOpenAdd] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { isLoggedIn, LoginDialog, showLoginDialog } = useRequireLogin();
+  const { openLogin, loginDialog } = useBookLogin(book, editionBookIds);
   const { registerReading, deleteReading, toDoing, updateReadDate } =
     useReading();
   // 日付の窓。"add"は本棚にない本の読了、"complete"は本棚の本の読了、"edit"は日付の修正
@@ -145,6 +147,10 @@ const BookDetailContent = ({
   }, [isPostsError, isReadingsError, notify]);
 
   const handleOpenAdd = (event) => {
+    if (!user) {
+      openLogin();
+      return;
+    }
     if (!isLoggedIn()) return;
     setAnchorAddEl(event.currentTarget);
     setOpenAdd(true);
@@ -324,6 +330,7 @@ const BookDetailContent = ({
   return (
     <div ref={bookRef}>
       {showLoginDialog && <LoginDialog />}
+      {loginDialog}
       {dateDialog && (
         <ReadDateDialog
           initialDate={
@@ -383,7 +390,7 @@ const BookDetailContent = ({
         <MyReviewCard post={myPost} keepSearch={canWriteReview} />
       )}
       {canWriteReview && !myPost && !(user && loadingPosts) && (
-        <WriteReviewButton book={book} />
+        <WriteReviewButton book={book} editionBookIds={editionBookIds} />
       )}
       <div className="flex place-items-center  mt-2 ml-1 mb-1">
         <div className="text-xs mr-1 text-stone-600 dark:text-stone-300">
@@ -463,6 +470,26 @@ const BookDetailContent = ({
                         </PrimaryButton>
                       </div>
                     </motion.div>
+                    {!user && (
+                      <Box
+                        lang="ja"
+                        sx={{
+                          mt: 1,
+                          p: 1.5,
+                          border: 2,
+                          borderColor: "text.primary",
+                          borderRadius: 2,
+                          textAlign: "center",
+                        }}
+                      >
+                        <div className="font-soft font-bold mb-1">
+                          ログインすると本棚に残せます
+                        </div>
+                        <PrimaryButton onClick={openLogin}>
+                          ログイン
+                        </PrimaryButton>
+                      </Box>
+                    )}
                     <VisibilityNote className="my-1 text-center" />
                     <div className="text-sm text-center text-zinc-700 dark:text-zinc-300 font-soft">
                       Not on your Bookshelf yet.
