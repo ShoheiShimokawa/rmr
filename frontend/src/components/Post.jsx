@@ -179,12 +179,10 @@ export const Post = ({ post, visible, fromDetail }) => {
                       </div>
                     )}
                   </div>
-                  <div className="flex text-xs text-zinc-500 dark:text-zinc-400 font-soft mt-1 mb-1">
-                    <div>(last updated: </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 font-soft mt-1 mb-1">
                     {formatDateTime(
                       post.updateDate ? post.updateDate : post.registerDate
                     )}
-                    )
                   </div>
                 </div>
                 {user && user.userId === post.user.userId && (
