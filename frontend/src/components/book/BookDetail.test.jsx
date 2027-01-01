@@ -142,6 +142,22 @@ describe("BookDetail", () => {
     expect(screen.getByText(EN)).toBeVisible();
   });
 
+  test("本棚に残すためのログインの案内は、未ログインのときだけ出す", () => {
+    const { unmount } = renderAs(null);
+    expect(
+      screen.getByText("ログインすると本棚に残せます")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "ログイン" })
+    ).toBeInTheDocument();
+    unmount();
+
+    renderAs({ userId: 1 });
+    expect(
+      screen.queryByText("ログインすると本棚に残せます")
+    ).not.toBeInTheDocument();
+  });
+
   test("感想の窓にも公開範囲の説明を出す", async () => {
     useReadingsByBook.mockReturnValue({ data: [readingOf("DONE")] });
     renderAs({ userId: 1 });

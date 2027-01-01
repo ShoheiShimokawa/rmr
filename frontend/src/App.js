@@ -1,7 +1,10 @@
 import "./App.css";
 import { Community } from "./components/Community";
 import { WelcomeIntro } from "./components/WelcomeIntro";
-import { BookExplore } from "./components/book/BookExplore";
+import {
+  BookExploreRoute,
+  ReturnToBook,
+} from "./components/book/ReturnToBook";
 import { PostRegister } from "./components/PostRegister";
 import { ReadingAnalytics } from "./components/analytics/ReadingAnalytics";
 import { Information } from "./components/Information";
@@ -31,7 +34,7 @@ const MainContent = () => {
     <Box sx={{ width: "100%", maxWidth, mt: 2 }}>
       <Routes>
         <Route path="/login" element={<Login />} />
-        <Route path="/book" element={<BookExplore />} />
+        <Route path="/book" element={<BookExploreRoute />} />
         <Route
           path="/"
           element={
@@ -71,6 +74,7 @@ function App() {
               <UserProvider>
                 <ScrollToTop />
                 <NotifyProvider>
+                  <ReturnToBook />
                   <Box
                     sx={{
                       mx: "auto",

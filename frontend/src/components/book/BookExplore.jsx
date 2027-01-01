@@ -16,12 +16,12 @@ import { setCurrentSearch, takeHandoff } from "../../hooks/bookHandoff";
  * /bookページ。検索窓の下に発見セクション(評価の高い本・今読まれている本・フォロー中の人の本)を
  * 1枚のカードにまとめて並べ、検索中(入力あり)はそれらを隠して検索結果だけを表示する。
  */
-export const BookExplore = () => {
+export const BookExplore = ({ resume }) => {
   const { user } = useContext(UserContext);
   const [searching, setSearching] = useState(false);
-  const [selectedBook, setSelectedBook] = useState(null);
-  const [open, setOpen] = useState(false);
-  const [editionBookIds, setEditionBookIds] = useState();
+  const [selectedBook, setSelectedBook] = useState(resume?.book ?? null);
+  const [open, setOpen] = useState(Boolean(resume));
+  const [editionBookIds, setEditionBookIds] = useState(resume?.editionBookIds);
 
   const { data: topRated = [], isLoading: loadingTopRated } = useTopRatedBooks();
   const { data: popular = [], isLoading: loadingPopular } = usePopularBooks();
@@ -103,6 +103,7 @@ export const BookExplore = () => {
       </CustomDialog>
 
       <BookSearch
+        initialSearch={resume?.search}
         onResultsChange={setSearching}
         onSearchChange={setCurrentSearch}
         canWriteReview
