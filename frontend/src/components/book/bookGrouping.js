@@ -224,6 +224,24 @@ const EDITION_WORDS =
 const isForChildren = (item) =>
   Boolean(item.editionLabels?.includes("児童向け"));
 
+/**
+ * 作品の題名と比べるための書名の候補と、巻の並びを返す。候補はそのままの書名、
+ * 巻を除いた書名、さらに括弧書きと版の表記を除いた書名。
+ */
+export const parseWorkTitle = (title, volumeField) => {
+  const full = (title || "").normalize("NFKC");
+  // 巻を表す括弧書きは残す
+  const plain = full
+    .replace(BRACKETED, (part) =>
+      parseVolumeField(part)?.rank < Number.MAX_SAFE_INTEGER ? part : " "
+    )
+    .replace(EDITION_WORDS, " ")
+    .replace(/文庫版|改訂版|新版|改版/g, " ")
+    .trim();
+  const { rest, volumes } = splitTitle(plain || full, volumeField);
+  return { titles: [full, titleWithoutVolume(full), rest], volumes };
+};
+
 /** 版の違いを除いた書名と言語、漫画かどうかのキー。 */
 const workKey = ({ comic, editions: [{ title, language }] }) => {
   const full = (title || "").normalize("NFKC");

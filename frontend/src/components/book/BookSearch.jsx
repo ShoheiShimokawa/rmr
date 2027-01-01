@@ -5,7 +5,12 @@ import UserContext from "../UserProvider";
 import { findBooks } from "../../api/book";
 import { Paper, CircularProgress } from "@mui/material";
 import { SearchResultCard } from "./SearchResultCard";
-import { fillFromEditions, groupSearchResults } from "./bookGrouping";
+import {
+  compareVolumes,
+  fillFromEditions,
+  groupSearchResults,
+  parseWorkTitle,
+} from "./bookGrouping";
 import { isBlank, toBookFromSearchResult } from "../../util";
 import InputBase from "@mui/material/InputBase";
 import IconButton from "@mui/material/IconButton";
@@ -86,21 +91,33 @@ const normalizeForMatch = (text) =>
     .replace(/[\p{P}\p{S}\s]/gu, "");
 
 /**
- * 検索結果を、優先言語の本、その中で検索の言葉がすべて書名か著者名に含まれる本、
- * さらにその中で表紙と著者名がそろった本の順に並べ替える。同順位は元の順序を保つ。
+ * 検索結果を、優先言語の本、その中で題名が検索の言葉そのものの本、次に検索の言葉が
+ * すべて書名か著者名に含まれる本の順に並べ替える。それぞれの中では表紙と著者名が
+ * そろった本を先にする。題名が一致する本は巻順に、ほかの同順位は元の順序を保つ。
+ * 題名の一致は巻や版の表記を除いて比べ、著者名に含まれる言葉は除いてもよい。
  */
 export const sortSearchResults = (items, preferredLanguage, query) => {
   const words = query.split(/\s+/).map(normalizeForMatch).filter(Boolean);
-  const score = (item) => {
+  const rank = (item) => {
     const title = normalizeForMatch(item.title);
     const author = normalizeForMatch(item.author);
+    const incomplete = item.thumbnail && author ? 0 : 1;
+    const work = parseWorkTitle(item.title, item.volume);
+    const wanted = [words, words.filter((word) => !author.includes(word))]
+      .map((list) => list.join(""))
+      .filter(Boolean);
+    if (work.titles.some((t) => wanted.includes(normalizeForMatch(t)))) {
+      return { score: incomplete, volumes: work.volumes };
+    }
     const matches =
       words.length > 0 &&
       words.every((word) => title.includes(word) || author.includes(word));
-    if (!matches) return 2;
-    return item.thumbnail && author ? 0 : 1;
+    return { score: matches ? 2 + incomplete : 4, volumes: [] };
   };
-  const byQuery = [...items].sort((a, b) => score(a) - score(b));
+  const byQuery = items
+    .map((item) => ({ item, ...rank(item) }))
+    .sort((a, b) => a.score - b.score || compareVolumes(a.volumes, b.volumes))
+    .map(({ item }) => item);
   return sortByLanguagePreference(byQuery, preferredLanguage);
 };
 
