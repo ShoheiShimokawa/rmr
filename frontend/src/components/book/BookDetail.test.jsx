@@ -367,14 +367,19 @@ describe("投稿済みの本", () => {
     ).toBeInTheDocument();
   });
 
-  test.each([
-    ["他の人の投稿しかない本", postOf({}, { user: { userId: 2 } })],
-    ["本棚から消した本", postOf({ statusType: "INVALID" })],
-  ])("%sは、今までどおり書くボタンを出す", (_, post) => {
-    renderWith([post], { canWriteReview: true });
+  test("他の人の投稿しかない本は、今までどおり書くボタンを出す", () => {
+    renderWith([postOf({}, { user: { userId: 2 } })], { canWriteReview: true });
 
     expect(screen.getByText("write review button")).toBeInTheDocument();
     expect(screen.queryByText("投稿済み")).not.toBeInTheDocument();
+  });
+
+  test("本棚から消した本の投稿は、編集の入口なしで投稿済みを出す", () => {
+    renderWith([postOf({ statusType: "INVALID" })], { canWriteReview: true });
+
+    expect(screen.getByText("投稿済み")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "編集" })).not.toBeInTheDocument();
+    expect(screen.queryByText("write review button")).not.toBeInTheDocument();
   });
 
   test("編集は、投稿した版を指定して投稿画面を開く", () => {
