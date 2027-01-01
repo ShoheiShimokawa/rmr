@@ -122,3 +122,25 @@ test("Quotesタブで切り替えるとShelfを出し、ブラウザの戻るで
 
   expect(screen.getByText("my quotes")).toBeInTheDocument();
 });
+
+test("プロフィールが届くまで下のタブを出さず、届いたら一緒に出す", async () => {
+  let arrive;
+  getByHandle.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+  renderAs(other);
+
+  expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+
+  arrive({ data: { userId: 1, handle: "reader" } });
+
+  expect(await screen.findByRole("tab", { name: "Shelf" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+});
+
+test("プロフィールを取得できなくても、読み込み中のままにしない", async () => {
+  getByHandle.mockRejectedValue(new Error("offline"));
+  renderAs(other);
+
+  expect(await screen.findByRole("tab", { name: "Shelf" })).toBeInTheDocument();
+  expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+});
