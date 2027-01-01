@@ -31,6 +31,7 @@ import { QuotePicker } from "./highlight/QuotePicker";
 import { QuotesIntroDialog } from "./highlight/QuotesIntroDialog";
 import { useFilledBook } from "../hooks/useFilledBook";
 import { useMyHighlights } from "../hooks/useHighlight";
+import { usePostsByBook } from "../hooks/usePost";
 import { filterHighlights, hasSeenQuotesIntro, markQuotesIntroSeen } from "./highlight/highlightUtils";
 import {
   draftStatusLabel,
@@ -130,6 +131,16 @@ export const PostRegister = () => {
   const selectedDraft = selectedBook
     ? drafts.find((d) => d.book.bookId === selectedBook.bookId)
     : undefined;
+  // 投稿済みの本を直すときに「おすすめ」を引き継ぐため、この本の投稿も読む
+  const { data: bookPosts = [], isLoading: loadingPosts } = usePostsByBook(
+    selectedBook?.id,
+    selectedBook?.isbn
+  );
+  const recommendedBefore = bookPosts.some(
+    (post) =>
+      post.reading?.readingId === selectedReading?.readingId &&
+      post.postType === "RECOMMENDED"
+  );
   const draftLabel = draftStatusLabel(draftStatus, !!selectedDraft);
   const displayedStatus = pendingStatus ?? selectedReading?.statusType ?? null;
   const bookHighlights = useMemo(
@@ -479,7 +490,7 @@ export const PostRegister = () => {
                     Posting is public on your profile, and marks this book as Completed.
                   </div>
                 )}
-                {loadingDrafts ? (
+                {loadingDrafts || loadingPosts ? (
                   <div className="flex justify-center items-center min-h-[150px]">
                     <CircularProgress size={20} />
                   </div>
@@ -489,6 +500,7 @@ export const PostRegister = () => {
                     key={`${selectedBook.bookId}-${discardVersion}`}
                     book={selectedBook}
                     reading={selectedReading}
+                    isRecommended={recommendedBefore}
                     statusType="DONE"
                     initialValues={
                       selectedDraft && {
