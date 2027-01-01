@@ -22,8 +22,11 @@ jest.mock("./Profile", () => {
   const { useContext } = require("react");
   const Context = require("./UserProvider").default;
   return {
-    Profile: () => (
-      <button>{useContext(Context).user ? "Edit" : "Follow"}</button>
+    Profile: ({ extraAction }) => (
+      <>
+        <button>{useContext(Context).user ? "Edit" : "Follow"}</button>
+        {extraAction}
+      </>
     ),
   };
 });

@@ -1,4 +1,5 @@
 import React from "react";
+import { Box } from "@mui/material";
 import CalendarHeatmap from "react-calendar-heatmap";
 import "react-calendar-heatmap/dist/styles.css";
 import { Tooltip } from "react-tooltip";
@@ -26,31 +27,33 @@ export const ContributionMap = ({ userId }) => {
 
   return (
     <div>
-      <CalendarHeatmap
-        startDate={startDate}
-        endDate={today}
-        values={mergedData}
-        classForValue={(value) => {
-          if (!value || value.posts === 0 || value.posts === null) {
-            return "color-empty";
-          }
-          if (value.posts >= 5) return "color-scale-4";
-          if (value.posts >= 3) return "color-scale-3";
-          if (value.posts >= 2) return "color-scale-2";
-          return "color-scale-1";
-        }}
-        tooltipDataAttrs={(value) => {
-          return {
-            "data-tooltip-id": "my-tooltip",
-            "data-tooltip-html": `${
-              value.posts ? value.posts + " contributions" : "No contributions"
-            }<br /><div style="text-align:center; color: silver;">${
-              value.date
-            }</div>`,
-          };
-        }}
-        showWeekdayLabels={true}
-      />
+      <Box sx={{ color: "primary.main" }}>
+        <CalendarHeatmap
+          startDate={startDate}
+          endDate={today}
+          values={mergedData}
+          classForValue={(value) => {
+            if (!value || value.posts === 0 || value.posts === null) {
+              return "color-empty";
+            }
+            if (value.posts >= 5) return "color-scale-4";
+            if (value.posts >= 3) return "color-scale-3";
+            if (value.posts >= 2) return "color-scale-2";
+            return "color-scale-1";
+          }}
+          tooltipDataAttrs={(value) => {
+            return {
+              "data-tooltip-id": "my-tooltip",
+              "data-tooltip-html": `${
+                value.posts ? value.posts + " contributions" : "No contributions"
+              }<br /><div style="text-align:center; color: silver;">${
+                value.date
+              }</div>`,
+            };
+          }}
+          showWeekdayLabels={true}
+        />
+      </Box>
       <Tooltip id="my-tooltip" />
     </div>
   );

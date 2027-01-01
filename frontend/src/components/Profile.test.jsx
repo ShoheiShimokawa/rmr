@@ -35,3 +35,17 @@ test("渡されたプロフィールは、取得し直さず最初から出す",
   expect(screen.getByText("@sample")).toBeInTheDocument();
   expect(getProfile).not.toHaveBeenCalled();
 });
+
+test("本人には、Editと渡された操作を並べて出す", () => {
+  render(
+    <UserContext.Provider value={{ user: { userId: 1 } }}>
+      <Profile
+        account={{ userId: 1, name: "見本の読者", handle: "sample" }}
+        extraAction={<button>preview</button>}
+      />
+    </UserContext.Provider>
+  );
+
+  expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "preview" })).toBeInTheDocument();
+});
