@@ -1,4 +1,6 @@
 import {
+  fillBookFromResults,
+  fillFromEditions,
   groupSearchResults,
   isSameSeries,
   parseTitleAndVolume,
@@ -62,6 +64,65 @@ describe("isSameSeries", () => {
     expect(isSameSeries({ title: "有頂天家族" }, { title: "有頂天家族" })).toBe(
       false
     );
+  });
+});
+
+describe("fillFromEditions", () => {
+  const bare = (extra) =>
+    book("bare", "星の旅", { author: null, publishedDate: "2018", ...extra });
+  const full = (extra) =>
+    book("full", "星の旅", {
+      thumbnail: "cover.jpg",
+      publishedDate: "2020",
+      ...extra,
+    });
+
+  test("足りない著者名と表紙を補い、発行年は変えない", () => {
+    const [filled, source] = fillFromEditions([bare(), full()]);
+
+    expect(filled).toEqual(
+      bare({ author: "見本著者", thumbnail: "cover.jpg" })
+    );
+    expect(source).toEqual(full());
+  });
+
+  test("もともとある著者名と表紙は変えない", () => {
+    const own = bare({ author: "見本 著者", thumbnail: "own.jpg" });
+
+    expect(fillFromEditions([own, full()])[0]).toBe(own);
+  });
+
+  test("同じ書名の著者が2人以上なら補わない", () => {
+    const target = bare();
+    const items = [target, full(), book("x", "星の旅", { author: "別の著者" })];
+
+    expect(fillFromEditions(items)[0]).toBe(target);
+  });
+
+  test.each([
+    ["巻", { volume: "2" }],
+    ["言語", { language: "en" }],
+    ["漫画かどうか", { comic: true }],
+  ])("%sが違う版の表紙は借りない", (_, difference) => {
+    const [filled] = fillFromEditions([bare(), full(difference)]);
+
+    expect(filled.author).toBe("見本著者");
+    expect(filled.thumbnail).toBeUndefined();
+  });
+
+  test("登録済みの本は、検索結果に自身があるときだけ表紙も補う", () => {
+    const saved = { id: "bare", title: "星の旅", author: null };
+
+    expect(fillBookFromResults(saved, [bare(), full()])).toEqual({
+      ...saved,
+      author: "見本著者",
+      thumbnail: "cover.jpg",
+    });
+    expect(fillBookFromResults(saved, [full()])).toEqual({
+      ...saved,
+      author: "見本著者",
+    });
+    expect(fillBookFromResults(saved, [])).toBe(saved);
   });
 });
 

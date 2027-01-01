@@ -84,6 +84,10 @@ export const parseTitleAndVolume = (title, volumeField) => {
   return { base: normalize(rest), volumes };
 };
 
+/** 書名があり、著者名か表紙が欠けている本かどうか。 */
+export const needsFill = (book) =>
+  Boolean(book?.title && (!book.author || !book.thumbnail));
+
 /** 巻の表記を除いた、表示用の書名。 */
 export const titleWithoutVolume = (title) => splitTitle(title).rest;
 
@@ -142,6 +146,75 @@ export const compareVolumes = (a, b) => {
 const getOrCreate = (map, key, create) => {
   if (!map.has(key)) map.set(key, create());
   return map.get(key);
+};
+
+/** 書名と、表紙を借りられる版の区分(巻・言語・漫画かどうか)。 */
+const toEdition = (item) => {
+  const { base, volumes } = parseTitleAndVolume(item.title, item.volume);
+  const coverKey = JSON.stringify([
+    volumes.map(({ kind, rank }) => [kind, rank]),
+    item.language || "",
+    Boolean(item.comic),
+  ]);
+  return { item, base, coverKey };
+};
+
+/**
+ * 足りない著者名と表紙を、同じ書名の版から補う。著者が1人に決まらなければ補わない。
+ * 表紙はcoverKeyが同じ版からだけ借りる。補うものが無ければ引数のitemをそのまま返す。
+ */
+const fillEdition = (item, coverKey, sameTitle) => {
+  const authors = new Map();
+  [item, ...sameTitle.map((edition) => edition.item)].forEach(({ author }) => {
+    if (normalize(author)) authors.set(normalize(author), author);
+  });
+  if (authors.size !== 1) return item;
+  const thumbnail =
+    !item.thumbnail &&
+    sameTitle.find(
+      (edition) => edition.coverKey === coverKey && edition.item.thumbnail
+    )?.item.thumbnail;
+  if (item.author && !thumbnail) return item;
+  return {
+    ...item,
+    author: item.author || [...authors.values()][0],
+    ...(thumbnail && { thumbnail }),
+  };
+};
+
+const isIncomplete = ({ author, thumbnail }) => !author || !thumbnail;
+
+/** 検索結果の各版に、足りない著者名と表紙をほかの版から補う。順序は変えない。 */
+export const fillFromEditions = (items) => {
+  const editions = items.map(toEdition);
+  const byTitle = new Map();
+  editions.forEach((edition) =>
+    getOrCreate(byTitle, edition.base, () => []).push(edition)
+  );
+  return editions.map(({ item, base, coverKey }) =>
+    base && isIncomplete(item)
+      ? fillEdition(item, coverKey, byTitle.get(base))
+      : item
+  );
+};
+
+/**
+ * 登録済みの本に、足りない著者名と表紙を検索結果から補う。
+ * 表紙は、検索結果にこの本自身があって版の区分が分かるときだけ補う。
+ */
+export const fillBookFromResults = (book, results) => {
+  if (!isIncomplete(book)) return book;
+  const own = results.find(
+    (result) =>
+      (book.isbn && result.isbn === book.isbn) ||
+      (book.id && result.sourceId === book.id)
+  );
+  const { base } = parseTitleAndVolume(book.title, own?.volume);
+  if (!base) return book;
+  const sameTitle = results
+    .map(toEdition)
+    .filter((edition) => edition.base === base);
+  return fillEdition(book, own ? toEdition(own).coverKey : null, sameTitle);
 };
 
 const BRACKETED = /[([【〔〈《<][^()[\]【】〔〕〈〉《》<>]*[)\]】〕〉》>]/g;

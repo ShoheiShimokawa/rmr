@@ -5,7 +5,7 @@ import UserContext from "../UserProvider";
 import { findBooks } from "../../api/book";
 import { Paper, CircularProgress } from "@mui/material";
 import { SearchResultCard } from "./SearchResultCard";
-import { groupSearchResults } from "./bookGrouping";
+import { fillFromEditions, groupSearchResults } from "./bookGrouping";
 import { isBlank, toBookFromSearchResult } from "../../util";
 import InputBase from "@mui/material/InputBase";
 import IconButton from "@mui/material/IconButton";
@@ -372,7 +372,7 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
           <>
             {books && books.length >= 1 ? (
               <div className="container mx-auto space-y-2">
-                {groupSearchResults(books).map(({ key, comic, editions }) => (
+                {groupSearchResults(fillFromEditions(books)).map(({ key, comic, editions }) => (
                   <SearchResultCard
                     key={key}
                     comic={comic}

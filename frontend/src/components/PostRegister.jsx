@@ -28,6 +28,7 @@ import { HighlightComposer } from "./highlight/HighlightComposer";
 import { HighlightList } from "./highlight/HighlightList";
 import { QuotePicker } from "./highlight/QuotePicker";
 import { QuotesIntroDialog } from "./highlight/QuotesIntroDialog";
+import { useFilledBook } from "../hooks/useFilledBook";
 import { useMyHighlights } from "../hooks/useHighlight";
 import { filterHighlights, hasSeenQuotesIntro, markQuotesIntroSeen } from "./highlight/highlightUtils";
 import {
@@ -111,6 +112,8 @@ export const PostRegister = () => {
     () => new Set(drafts.map((d) => d.book.bookId)),
     [drafts]
   );
+
+  const { book: headerBook, ref: headerRef } = useFilledBook(selectedBook);
 
   const selectedBookId = selectedBook?.bookId;
   const selectedReading = selectedBook
@@ -383,13 +386,18 @@ export const PostRegister = () => {
                       <ArrowBackRoundedIcon />
                     </IconButton>
                   </motion.div>
-                  <Book book={selectedBook} width={"44px"} height={"62px"} />
-                  <div className="min-w-0 flex-1">
+                  <Book
+                    key={selectedBook.bookId}
+                    book={headerBook}
+                    width={"44px"}
+                    height={"62px"}
+                  />
+                  <div className="min-w-0 flex-1" ref={headerRef}>
                     <div className="font-soft font-bold text-base truncate">
                       {selectedBook.title}
                     </div>
                     <div className="font-soft text-sm text-zinc-500 dark:text-zinc-400 truncate mb-1">
-                      {selectedBook.author}
+                      {headerBook.author}
                     </div>
                     <ReadingStatusChip
                       value={displayedStatus}
