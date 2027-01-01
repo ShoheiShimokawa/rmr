@@ -142,6 +142,26 @@ describe("BookDetail", () => {
     expect(screen.getByText(EN)).toBeVisible();
   });
 
+  test("未ログインでAdd bookshelfを押すと、理由とログインへのリンクを出す", () => {
+    render(
+      <MemoryRouter>
+        <UserContext.Provider value={{ user: null }}>
+          <BookDetail book={book} />
+        </UserContext.Provider>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByText("Add bookshelf"));
+
+    expect(
+      screen.getByText("本棚に残すにはログインが必要です")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "ログインする" })
+    ).toHaveAttribute("href", "/login");
+    expect(screen.queryByText("To Read")).not.toBeInTheDocument();
+  });
+
   test("感想の窓にも公開範囲の説明を出す", async () => {
     useReadingsByBook.mockReturnValue({ data: [readingOf("DONE")] });
     renderAs({ userId: 1 });

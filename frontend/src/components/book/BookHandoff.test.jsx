@@ -83,14 +83,16 @@ const PostButton = () => {
   return <button onClick={openPost}>post</button>;
 };
 
-const renderAt = (element) =>
+const renderAt = (element, user = { userId: 1 }) =>
   render(
-    <MemoryRouter initialEntries={["/book"]}>
-      <Routes>
-        <Route path="/book" element={element} />
-        <Route path="/postRegister" element={<Destination />} />
-      </Routes>
-    </MemoryRouter>
+    <UserContext.Provider value={{ user }}>
+      <MemoryRouter initialEntries={["/book"]}>
+        <Routes>
+          <Route path="/book" element={element} />
+          <Route path="/postRegister" element={<Destination />} />
+        </Routes>
+      </MemoryRouter>
+    </UserContext.Provider>
   );
 
 test("本の詳細のボタンは、本と検索を投稿画面へ渡す", () => {
@@ -106,9 +108,14 @@ test("本の詳細のボタンは、本と検索を投稿画面へ渡す", () =>
 });
 
 test("ログイン前に押した内容は、ログイン後の投稿ボタンで一度だけ引き継ぐ", () => {
-  loggedIn(false);
-  const view = renderAt(<WriteReviewButton book={{ id: "a" }} />);
+  const view = renderAt(<WriteReviewButton book={{ id: "a" }} />, null);
+  expect(
+    screen.queryByRole("link", { name: "ログインする" })
+  ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "この本の感想を書く" }));
+  expect(
+    screen.getByRole("link", { name: "ログインする" })
+  ).toHaveAttribute("href", "/login");
   view.unmount();
 
   loggedIn(true);

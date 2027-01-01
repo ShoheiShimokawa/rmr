@@ -7,6 +7,7 @@ import { ReadingAnalytics } from "./components/analytics/ReadingAnalytics";
 import { Information } from "./components/Information";
 import { UserPage } from "./components/UserPage";
 import { ScrollToTop } from "./components/ScrollToTop";
+import { ReturnAfterLogin } from "./components/ReturnAfterLogin";
 import { NotifyProvider } from "./hooks/NotifyProvider";
 import { ThemeModeProvider } from "./hooks/ThemeModeProvider";
 import { Login } from "./components/Login";
@@ -70,6 +71,7 @@ function App() {
             <div className="App">
               <UserProvider>
                 <ScrollToTop />
+                <ReturnAfterLogin />
                 <NotifyProvider>
                   <Box
                     sx={{

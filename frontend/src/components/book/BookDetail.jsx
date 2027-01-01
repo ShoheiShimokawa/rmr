@@ -45,6 +45,8 @@ import { BookHighlightsSection } from "../highlight/BookHighlightsSection";
 import { useFilledBook } from "../../hooks/useFilledBook";
 import { WriteReviewButton } from "./WriteReviewButton";
 import { latestPostBy, MyReviewCard } from "./MyReviewCard";
+import { LoginPrompt } from "../LoginPrompt";
+import { currentSearch } from "../../hooks/bookHandoff";
 
 const bookKey = (book) => book?.id ?? book?.isbn ?? book?.bookId;
 
@@ -81,6 +83,7 @@ const BookDetailContent = ({
   const { user } = useContext(UserContext);
   const { notify } = useNotify();
   const [openAdd, setOpenAdd] = useState(false);
+  const [askedLogin, setAskedLogin] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { isLoggedIn, LoginDialog, showLoginDialog } = useRequireLogin();
   const { registerReading, deleteReading, toDoing, updateReadDate } =
@@ -145,7 +148,10 @@ const BookDetailContent = ({
   }, [isPostsError, isReadingsError, notify]);
 
   const handleOpenAdd = (event) => {
-    if (!isLoggedIn()) return;
+    if (!user) {
+      setAskedLogin(true);
+      return;
+    }
     setAnchorAddEl(event.currentTarget);
     setOpenAdd(true);
   };
@@ -383,7 +389,7 @@ const BookDetailContent = ({
         <MyReviewCard post={myPost} keepSearch={canWriteReview} />
       )}
       {canWriteReview && !myPost && !(user && loadingPosts) && (
-        <WriteReviewButton book={book} />
+        <WriteReviewButton book={book} editionBookIds={editionBookIds} />
       )}
       <div className="flex place-items-center  mt-2 ml-1 mb-1">
         <div className="text-xs mr-1 text-stone-600 dark:text-stone-300">
@@ -463,6 +469,16 @@ const BookDetailContent = ({
                         </PrimaryButton>
                       </div>
                     </motion.div>
+                    {askedLogin && !user && (
+                      <LoginPrompt
+                        reason="本棚に残すにはログインが必要です"
+                        returnTo={{
+                          book,
+                          editionBookIds,
+                          search: currentSearch(),
+                        }}
+                      />
+                    )}
                     <VisibilityNote className="my-1 text-center" />
                     <div className="text-sm text-center text-zinc-700 dark:text-zinc-300 font-soft">
                       Not on your Bookshelf yet.

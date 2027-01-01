@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import UserContext from "./UserProvider";
 import { Header } from "./Header";
 import { WelcomeIntro } from "./WelcomeIntro";
@@ -26,10 +26,51 @@ const renderAs = (user) =>
     </MemoryRouter>
   );
 
-test("未ログインなら紹介文と About へのリンクを出し、Log In でログイン画面を開く", () => {
+const Destination = () => <p>state: {JSON.stringify(useLocation().state)}</p>;
+
+const renderIntro = () =>
+  render(
+    <MemoryRouter>
+      <UserContext.Provider value={{ user: null }}>
+        <Routes>
+          <Route path="/" element={<WelcomeIntro />} />
+          <Route path="/book" element={<Destination />} />
+        </Routes>
+      </UserContext.Provider>
+    </MemoryRouter>
+  );
+
+const submit = (value) => {
+  fireEvent.change(screen.getByRole("textbox", { name: "題名や著者名" }), {
+    target: { value },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "検索" }));
+};
+
+test("検索すると、その言葉を本を探す画面へ渡す", () => {
+  renderIntro();
+
+  submit("星の旅");
+
+  const state = { search: { query: "星の旅", searchedQuery: null, books: [] } };
+  expect(
+    screen.getByText(`state: ${JSON.stringify(state)}`)
+  ).toBeInTheDocument();
+});
+
+test("空白だけでは画面を移らない", () => {
+  renderIntro();
+
+  submit("  ");
+
+  expect(screen.getByText("ログインなしで使えます")).toBeInTheDocument();
+});
+
+test("未ログインならログインなしでできることと About へのリンクを出し、Log In でログイン画面を開く", () => {
   renderAs(null);
 
-  expect(screen.getByText(/is your reading hub/)).toBeInTheDocument();
+  expect(screen.getByText("ログインなしで使えます")).toBeInTheDocument();
+  expect(screen.getByText("著者名から作品を探す")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "About" })).toHaveAttribute(
     "href",
     "/information"
@@ -41,11 +82,13 @@ test("未ログインなら紹介文と About へのリンクを出し、Log In 
   expect(screen.getByText("login form")).toBeInTheDocument();
 });
 
-test("ログイン済みなら Log In ボタンも紹介文も出さない", () => {
+test("ログイン済みなら Log In ボタンも案内も出さない", () => {
   renderAs({ userId: 1, handle: "reader" });
 
   expect(
     screen.queryByRole("button", { name: "Log In" })
   ).not.toBeInTheDocument();
-  expect(screen.queryByText(/is your reading hub/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("ログインなしで使えます")
+  ).not.toBeInTheDocument();
 });

@@ -1,4 +1,5 @@
 import { useContext, useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Box, Divider } from "@mui/material";
 import UserContext from "../UserProvider";
 import { BookSearch } from "./BookSearch";
@@ -18,10 +19,14 @@ import { setCurrentSearch, takeHandoff } from "../../hooks/bookHandoff";
  */
 export const BookExplore = () => {
   const { user } = useContext(UserContext);
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  // ほかの画面から渡された検索と、開き直す本
+  const [passed] = useState(state);
   const [searching, setSearching] = useState(false);
-  const [selectedBook, setSelectedBook] = useState(null);
-  const [open, setOpen] = useState(false);
-  const [editionBookIds, setEditionBookIds] = useState();
+  const [selectedBook, setSelectedBook] = useState(passed?.book ?? null);
+  const [open, setOpen] = useState(Boolean(passed?.book));
+  const [editionBookIds, setEditionBookIds] = useState(passed?.editionBookIds);
 
   const { data: topRated = [], isLoading: loadingTopRated } = useTopRatedBooks();
   const { data: popular = [], isLoading: loadingPopular } = usePopularBooks();
@@ -32,6 +37,11 @@ export const BookExplore = () => {
     takeHandoff();
     return () => setCurrentSearch(null);
   }, []);
+
+  // 受け取った内容は履歴から消し、読み込み直しや「戻る」で繰り返さない
+  useEffect(() => {
+    if (passed) navigate(".", { replace: true, state: null });
+  }, [passed, navigate]);
 
   const handleSelect = (book, ids) => {
     setSelectedBook(book);
@@ -103,6 +113,7 @@ export const BookExplore = () => {
       </CustomDialog>
 
       <BookSearch
+        initialSearch={passed?.search}
         onResultsChange={setSearching}
         onSearchChange={setCurrentSearch}
         canWriteReview
