@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/reading";
 import { useCallback } from "react";
 import { queryKeys } from "../api/queryKeys";
+import { EVENTS, track } from "../tracking";
 
 /** ある本に紐づく全ユーザの読書記録を返します。isbnを渡すとISBN一致でも検索する。 */
 export const useReadingsByBook = (bookId, isbn) => {
@@ -60,6 +61,10 @@ export const useReading = () => {
   const registerReading = useCallback(
     async (params, { sourceId } = {}) => {
       const result = await api.registerReading(params);
+      // 回数だけを数える。本の名前や感想の中身は送らない。
+      // すでに本棚にある本の保存し直し(updateDateが入る)は、本棚に入れた数に含めない
+      if (result.data && !result.data.updateDate) track(EVENTS.BOOKSHELF_ADD);
+      if (params.thoughts?.trim()) track(EVENTS.REVIEW_WRITE);
       queryClient.invalidateQueries({ queryKey: queryKeys.posts() });
       queryClient.invalidateQueries({ queryKey: queryKeys.postCountsAll() });
       queryClient.invalidateQueries({
@@ -90,6 +95,7 @@ export const useReading = () => {
   const updateReading = useCallback(
     async (params, { sourceId } = {}) => {
       const result = await api.updateReading(params);
+      if (params.thoughts?.trim()) track(EVENTS.REVIEW_WRITE);
       queryClient.invalidateQueries({ queryKey: queryKeys.posts() });
       queryClient.invalidateQueries({ queryKey: queryKeys.postCountsAll() });
       queryClient.invalidateQueries({

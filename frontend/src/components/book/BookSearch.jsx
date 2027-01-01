@@ -19,6 +19,7 @@ import { Button, Chip } from "@mui/material";
 import { useNotify } from "../../hooks/NotifyProvider";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useBookSuggestions } from "../../hooks/useBookSuggestions";
+import { EVENTS, track } from "../../tracking";
 import { FaBook } from "react-icons/fa";
 
 const SUGGEST_DEBOUNCE_MS = 300;
@@ -199,6 +200,7 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
       setSearchedQuery(searchQuery);
       setShowOthers(false);
       setIniSearch(true);
+      track(EVENTS.BOOK_SEARCH);
     } catch (error) {
       notify("Failed to search books.", "error");
     } finally {

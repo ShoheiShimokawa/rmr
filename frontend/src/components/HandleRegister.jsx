@@ -6,6 +6,7 @@ import { registerAccount } from "../api/account";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { TextField, InputAdornment } from "@mui/material";
 import { useNotify } from "../hooks/NotifyProvider";
+import { EVENTS, track } from "../tracking";
 import { PrimaryButton } from "../ui/PrimaryButton";
 export const HandleRegister = ({ account, updated }) => {
   const { notify } = useNotify();
@@ -38,6 +39,7 @@ export const HandleRegister = ({ account, updated }) => {
         registrationToken: account.registrationToken,
       };
       const result = await registerAccount(params);
+      track(EVENTS.SIGN_UP);
 
       setUser(result.data.user);
       setToken(result.data.sessionToken);
