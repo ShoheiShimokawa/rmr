@@ -16,11 +16,10 @@ import { motion } from "framer-motion";
 import {
   Avatar,
   Button,
-  CircularProgress,
   IconButton,
   Tooltip,
 } from "@mui/material";
-import { useContext, useEffect, useMemo, useState, useCallback } from "react";
+import { useContext, useMemo, useState } from "react";
 import UserContext from "./UserProvider";
 import { useRequireLogin } from "../hooks/useRequireLogin";
 import XIcon from "@mui/icons-material/X";
@@ -28,14 +27,13 @@ import FacebookIcon from "@mui/icons-material/Facebook";
 import LinkIcon from "@mui/icons-material/Link";
 import { PrimaryButton } from "../ui/PrimaryButton";
 
-export const Profile = ({ userId }) => {
+export const Profile = ({ account, onAccountChange }) => {
+  const userId = account.userId;
   const { user, setUser } = useContext(UserContext);
-  const [account, setAccount] = useState();
   const [open, setOpen] = useState(false);
   const [showFollow, setShowFollow] = useState(false);
   const [showFollower, setShowFollower] = useState(false);
   const { notify } = useNotify();
-  const [loading, setLoading] = useState(false);
   const { isLoggedIn, LoginDialog, showLoginDialog } = useRequireLogin();
 
   const { data: followers = [] } = useFollowers(userId);
@@ -101,20 +99,15 @@ export const Profile = ({ userId }) => {
     handleChangeClose();
   };
 
-  const find = useCallback(async () => {
-    setLoading(true);
+  // 編集のあとは読み直す。ハンドルを変えても追えるように、ユーザIDで取得する
+  const reload = async () => {
     try {
-      const userPageAccount = await getProfile(userId && userId);
-      setAccount(userPageAccount.data);
+      const result = await getProfile(userId);
+      onAccountChange(result.data);
     } catch (error) {
       notify("Failed to load. Please try later.", "error");
-    } finally {
-      setLoading(false);
     }
-  }, [userId, notify]);
-  useEffect(() => {
-    find();
-  }, [find]);
+  };
 
   return (
     <div>
@@ -130,7 +123,7 @@ export const Profile = ({ userId }) => {
               account={user}
               update={() => {
                 handleGetProfile();
-                find();
+                reload();
               }}
             />
           </CustomDialog>
@@ -149,165 +142,157 @@ export const Profile = ({ userId }) => {
           >
             <Follower userId={userId && userId} />
           </CustomDialog>
-          {loading ? (
-            <div className="flex justify-center items-center min-h-[300px]">
-              <CircularProgress size={20} />
+          <div className="relative w-full flex items-start ml-2">
+            <Avatar src={account.picture} sx={{ width: 90, height: 90 }} />
+            <div className="absolute right-10 top-10">
+              <motion.div whileTap={{ scale: 0.95 }}>
+                {user && userId === user.userId ? (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<SettingsIcon />}
+                    onClick={handleChangeOpen}
+                    sx={{
+                      textTransform: "none",
+                      color: "text.secondary",
+                      borderColor: "text.secondary",
+                      fontFamily: "'Nunito sans'",
+                      fontWeight: "bold",
+                      "&:hover": {
+                        bgcolor: "action.hover",
+                        borderColor: "text.secondary",
+                      },
+                    }}
+                  >
+                    Edit
+                  </Button>
+                ) : !isFollowed ? (
+                  <PrimaryButton
+                    size="small"
+                    sx={{ fontFamily: "'Nunito sans'" }}
+                    onClick={() => handleFollow(account.userId)}
+                    disabled={followMutation.isPending}
+                  >
+                    Follow
+                  </PrimaryButton>
+                ) : (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    sx={{
+                      textTransform: "none",
+                      borderColor: "text.secondary",
+                      fontWeight: "bold",
+                      fontFamily: "'Nunito sans'",
+                      color: "text.secondary",
+                      "&:hover": {
+                        bgcolor: "action.hover",
+                        borderColor: "text.secondary",
+                      },
+                    }}
+                    onClick={() =>
+                      handleCancelFollow(followed && followed.id)
+                    }
+                    disabled={unfollowMutation.isPending}
+                  >
+                    Followed
+                  </Button>
+                )}
+              </motion.div>
             </div>
-          ) : (
-            <>
-              <div className="relative w-full flex items-start ml-2">
-                <Avatar src={account.picture} sx={{ width: 90, height: 90 }} />
-                <div className="absolute right-10 top-10">
-                  <motion.div whileTap={{ scale: 0.95 }}>
-                    {user && userId === user.userId ? (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<SettingsIcon />}
-                        onClick={handleChangeOpen}
-                        sx={{
-                          textTransform: "none",
-                          color: "text.secondary",
-                          borderColor: "text.secondary",
-                          fontFamily: "'Nunito sans'",
-                          fontWeight: "bold",
-                          "&:hover": {
-                            bgcolor: "action.hover",
-                            borderColor: "text.secondary",
-                          },
-                        }}
-                      >
-                        Edit
-                      </Button>
-                    ) : !isFollowed ? (
-                      <PrimaryButton
-                        size="small"
-                        sx={{ fontFamily: "'Nunito sans'" }}
-                        onClick={() => handleFollow(account.userId)}
-                        disabled={followMutation.isPending}
-                      >
-                        Follow
-                      </PrimaryButton>
-                    ) : (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        sx={{
-                          textTransform: "none",
-                          borderColor: "text.secondary",
-                          fontWeight: "bold",
-                          fontFamily: "'Nunito sans'",
-                          color: "text.secondary",
-                          "&:hover": {
-                            bgcolor: "action.hover",
-                            borderColor: "text.secondary",
-                          },
-                        }}
-                        onClick={() =>
-                          handleCancelFollow(followed && followed.id)
-                        }
-                        disabled={unfollowMutation.isPending}
-                      >
-                        Followed
-                      </Button>
-                    )}
-                  </motion.div>
-                </div>
-              </div>
-              <div className="ml-2 ">
-                <div className="text-xl mt-3 font-bold font-soft">
-                  {account.name}
-                </div>
-                <div className="text-zinc-500 dark:text-zinc-400 font-soft text-lg">
-                  @{account.handle}
-                </div>
-              </div>
-              <div className=" mt-2  mb-2 ml-2 font-soft  break-words">
-                {account.description}
-              </div>
-              <div className="flex mb-2">
-                {" "}
-                <motion.div whileTap={{ scale: 0.9 }}>
-                  <div className="flex hover:text-zinc-500 dark:hover:text-zinc-400 cursor-pointer ml-2">
-                    <div
-                      className="mr-1 font-soft text-sm flex"
-                      onClick={handleSelectFollow}
-                    >
-                      <div className="font-bold mr-1">
-                        {follows.length !== 0 ? follows.length : 0}{" "}
-                      </div>
-                      follows
-                    </div>
+          </div>
+          <div className="ml-2 ">
+            <div className="text-xl mt-3 font-bold font-soft">
+              {account.name}
+            </div>
+            <div className="text-zinc-500 dark:text-zinc-400 font-soft text-lg">
+              @{account.handle}
+            </div>
+          </div>
+          <div className=" mt-2  mb-2 ml-2 font-soft  break-words">
+            {account.description}
+          </div>
+          <div className="flex mb-2">
+            {" "}
+            <motion.div whileTap={{ scale: 0.9 }}>
+              <div className="flex hover:text-zinc-500 dark:hover:text-zinc-400 cursor-pointer ml-2">
+                <div
+                  className="mr-1 font-soft text-sm flex"
+                  onClick={handleSelectFollow}
+                >
+                  <div className="font-bold mr-1">
+                    {follows.length !== 0 ? follows.length : 0}{" "}
                   </div>
-                </motion.div>
-                <div className="flex ml-2">
-                  <motion.div whileTap={{ scale: 0.9 }}>
-                    <div
-                      className="flex hover:text-zinc-500 dark:hover:text-zinc-400 cursor-pointer"
-                      onClick={handleSelectFollower}
-                    >
-                      <div className="mr-1 font-soft text-sm flex">
-                        <div className="font-bold mr-1">
-                          {followers.length !== 0 ? followers.length : 0}
-                        </div>{" "}
-                        followers
-                      </div>
-                    </div>
-                  </motion.div>
+                  follows
                 </div>
               </div>
-              {(account.x || account.facebook || account.link) && (
-                <div className="ml-1 mb-2 flex">
-                  {account.x && (
-                    <Tooltip title={`@${account.x}`} arrow>
-                      <IconButton
-                        component="a"
-                        href={`https://x.com/${account.x}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        color="inherit"
-                      >
-                        <XIcon sx={{ fontSize: "20px", color: "text.disabled" }} />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-                  {account.facebook && (
-                    <Tooltip title={`${account.facebook}`} arrow>
-                      <IconButton
-                        component="a"
-                        href={`https://www.facebook.com/${account.facebook}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        color="inherit"
-                      >
-                        <FacebookIcon
-                          sx={{ fontSize: "20px", color: "text.disabled" }}
-                        />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-                  {account.link && (
-                    <Tooltip title={`${account.link}`} arrow>
-                      <IconButton
-                        component="a"
-                        href={`${account.link}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        color="inherit"
-                      >
-                        <LinkIcon sx={{ fontSize: "20px", color: "text.disabled" }} />
-                      </IconButton>
-                    </Tooltip>
-                  )}
+            </motion.div>
+            <div className="flex ml-2">
+              <motion.div whileTap={{ scale: 0.9 }}>
+                <div
+                  className="flex hover:text-zinc-500 dark:hover:text-zinc-400 cursor-pointer"
+                  onClick={handleSelectFollower}
+                >
+                  <div className="mr-1 font-soft text-sm flex">
+                    <div className="font-bold mr-1">
+                      {followers.length !== 0 ? followers.length : 0}
+                    </div>{" "}
+                    followers
+                  </div>
                 </div>
+              </motion.div>
+            </div>
+          </div>
+          {(account.x || account.facebook || account.link) && (
+            <div className="ml-1 mb-2 flex">
+              {account.x && (
+                <Tooltip title={`@${account.x}`} arrow>
+                  <IconButton
+                    component="a"
+                    href={`https://x.com/${account.x}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    color="inherit"
+                  >
+                    <XIcon sx={{ fontSize: "20px", color: "text.disabled" }} />
+                  </IconButton>
+                </Tooltip>
               )}
-              <div className="w-full overflow-x-auto">
-                <div className="min-w-[600px]">
-                  <ContributionMap userId={userId && userId} />
-                </div>
-              </div>
-            </>
+              {account.facebook && (
+                <Tooltip title={`${account.facebook}`} arrow>
+                  <IconButton
+                    component="a"
+                    href={`https://www.facebook.com/${account.facebook}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    color="inherit"
+                  >
+                    <FacebookIcon
+                      sx={{ fontSize: "20px", color: "text.disabled" }}
+                    />
+                  </IconButton>
+                </Tooltip>
+              )}
+              {account.link && (
+                <Tooltip title={`${account.link}`} arrow>
+                  <IconButton
+                    component="a"
+                    href={`${account.link}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    color="inherit"
+                  >
+                    <LinkIcon sx={{ fontSize: "20px", color: "text.disabled" }} />
+                  </IconButton>
+                </Tooltip>
+              )}
+            </div>
           )}
+          <div className="w-full overflow-x-auto">
+            <div className="min-w-[600px]">
+              <ContributionMap userId={userId && userId} />
+            </div>
+          </div>
         </>
       )}
     </div>

@@ -41,7 +41,7 @@ export const UserPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [posts, setPosts] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [goodPostIds, setGoodPostIds] = useState([]);
   const { notify } = useNotify();
   // Quotesは本人だけの引用なので、他人のプロフィールではタブごと出さない。
@@ -234,46 +234,55 @@ export const UserPage = () => {
               </div>
             )
           )}
-          <UserContext.Provider
-            value={isPublicView ? { ...session, user: null } : session}
-          >
-            {/* 表示を切り替えたら、開いている窓などの状態を引き継がない */}
-            <div key={isPublicView ? "public" : "own"}>
-              {account && <Profile userId={account.userId} />}
-              <Divider />
-              <Tabs
-                value={activeIndex}
-                onChange={handleTabChange}
-                className="mb-4"
-                textColor="inherit"
-                TabIndicatorProps={{
-                  style: { backgroundColor: "currentColor" },
-                }}
-              >
-                {tabDefs.map((tab, index) => (
-                  <Tab
-                    key={tab.key}
-                    icon={
-                      index === activeIndex ? tab.iconFilled : tab.iconOutlined
-                    }
-                    iconPosition="start"
-                    label={tab.label}
-                    sx={{
-                      textTransform: "none",
-                      fontWeight: "bold",
-                      fontFamily: "'Nunito sans'",
-                      minHeight: 48,
-                    }}
-                  />
-                ))}
-              </Tabs>
-              {tabDefs.map((tab, index) => (
-                <TabPanel key={tab.key} value={activeIndex} index={index}>
-                  {tab.content}
-                </TabPanel>
-              ))}
+          {/* プロフィールが届くまではタブも出さず、上下を同時に表示する */}
+          {!account && loading ? (
+            <div className="flex justify-center items-center min-h-[300px]">
+              <CircularProgress />
             </div>
-          </UserContext.Provider>
+          ) : (
+            <UserContext.Provider
+              value={isPublicView ? { ...session, user: null } : session}
+            >
+              {/* 表示を切り替えたら、開いている窓などの状態を引き継がない */}
+              <div key={isPublicView ? "public" : "own"}>
+                {account && (
+                  <Profile account={account} onAccountChange={setAccount} />
+                )}
+                <Divider />
+                <Tabs
+                  value={activeIndex}
+                  onChange={handleTabChange}
+                  className="mb-4"
+                  textColor="inherit"
+                  TabIndicatorProps={{
+                    style: { backgroundColor: "currentColor" },
+                  }}
+                >
+                  {tabDefs.map((tab, index) => (
+                    <Tab
+                      key={tab.key}
+                      icon={
+                        index === activeIndex ? tab.iconFilled : tab.iconOutlined
+                      }
+                      iconPosition="start"
+                      label={tab.label}
+                      sx={{
+                        textTransform: "none",
+                        fontWeight: "bold",
+                        fontFamily: "'Nunito sans'",
+                        minHeight: 48,
+                      }}
+                    />
+                  ))}
+                </Tabs>
+                {tabDefs.map((tab, index) => (
+                  <TabPanel key={tab.key} value={activeIndex} index={index}>
+                    {tab.content}
+                  </TabPanel>
+                ))}
+              </div>
+            </UserContext.Provider>
+          )}
         </Box>
       </motion.div>
     </div>
