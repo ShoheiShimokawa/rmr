@@ -4,6 +4,7 @@ import { useNotify } from "../../hooks/NotifyProvider";
 import { FaPenNib } from "react-icons/fa";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { ReadingTimeline } from "../ReadingTimeline";
+import { ReadDateDialog, readDateParams, toDateInputValue } from "../ReadDate";
 import { useContext } from "react";
 import UserContext from "../UserProvider";
 import { useReading, useReadingsByBook } from "../../hooks/useReading";
@@ -81,7 +82,10 @@ const BookDetailContent = ({
   const [openAdd, setOpenAdd] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { isLoggedIn, LoginDialog, showLoginDialog } = useRequireLogin();
-  const { registerReading, deleteReading, toDoing } = useReading();
+  const { registerReading, deleteReading, toDoing, updateReadDate } =
+    useReading();
+  // 日付の窓。"add"は本棚にない本の読了、"complete"は本棚の本の読了、"edit"は日付の修正
+  const [dateDialog, setDateDialog] = useState(null);
 
   const {
     data: posts = [],
@@ -163,7 +167,7 @@ const BookDetailContent = ({
       notify("Failure add this book to your bookshelf.", "error");
     }
   };
-  const completeReading = async (bookId) => {
+  const completeReading = async (bookId, date) => {
     await registerReading(
       {
         bookId,
@@ -172,6 +176,7 @@ const BookDetailContent = ({
         thoughts: "",
         description: "",
         statusType: "DONE",
+        ...readDateParams(date),
       },
       { sourceId: book.id }
     );
@@ -179,12 +184,41 @@ const BookDetailContent = ({
     notify("Marked as completed.", "success");
   };
 
-  const handleDoneReading = async () => {
+  const handleDoneReading = () => {
     if (!isLoggedIn() || !myReading) return;
+    setDateDialog("complete");
+  };
+
+  const handleSaveDate = async (date) => {
     try {
-      await completeReading(myReading.book.bookId);
+      if (dateDialog === "edit") {
+        await updateReadDate(
+          { readingId: myReading.readingId, ...readDateParams(date) },
+          {
+            bookId: myReading.book.bookId,
+            sourceId: book.id,
+            userId: user.userId,
+          }
+        );
+        updated && updated();
+        notify("読み終えた日を直しました", "success");
+      } else if (dateDialog === "add") {
+        setIsSubmitting(true);
+        const result = await registerBook(book);
+        await completeReading(result.data.bookId, date);
+      } else {
+        await completeReading(myReading.book.bookId, date);
+      }
+      setDateDialog(null);
     } catch (error) {
-      notify("Failed to mark as completed.", "error");
+      notify(
+        dateDialog === "edit"
+          ? "読み終えた日を直せませんでした"
+          : "Failed to mark as completed.",
+        "error"
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -257,17 +291,9 @@ const BookDetailContent = ({
     }
   };
 
-  const handleRegisterWithDone = async () => {
+  const handleRegisterWithDone = () => {
     if (!isLoggedIn()) return;
-    try {
-      setIsSubmitting(true);
-      const result = await registerBook(book);
-      await completeReading(result.data.bookId);
-    } catch (error) {
-      notify("Failed to mark as completed.", "error");
-    } finally {
-      setIsSubmitting(false);
-    }
+    setDateDialog("add");
   };
 
   const handleRegister = () => {
@@ -295,6 +321,17 @@ const BookDetailContent = ({
   return (
     <div ref={bookRef}>
       {showLoginDialog && <LoginDialog />}
+      {dateDialog && (
+        <ReadDateDialog
+          initialDate={
+            dateDialog === "edit"
+              ? toDateInputValue(myReading.readDate)
+              : undefined
+          }
+          onClose={() => setDateDialog(null)}
+          onSave={handleSaveDate}
+        />
+      )}
       <CustomDialog
         open={openRegister}
         title="Review"
@@ -388,7 +425,14 @@ const BookDetailContent = ({
             </div>
             <div className="mt-2  w-full flex justify-center">
               {myReading ? (
-                <ReadingTimeline reading={myReading} />
+                <ReadingTimeline
+                  reading={myReading}
+                  onEditReadDate={
+                    visible && myReading.statusType === "DONE"
+                      ? () => setDateDialog("edit")
+                      : undefined
+                  }
+                />
               ) : (
                 visible && (
                   <div>

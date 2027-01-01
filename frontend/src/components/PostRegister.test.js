@@ -113,6 +113,61 @@ describe("PostRegister", () => {
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
   });
 
+  test("選んだ過去の日付を付けて投稿する", async () => {
+    renderPage();
+    await act(async () => {
+      fireEvent.click(screen.getByText("pick from search"));
+    });
+
+    fireEvent.change(screen.getByLabelText("読み終えた日"), {
+      target: { value: "2026-01-05" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Share your thoughts or feelings!"), {
+      target: { value: "good" },
+    });
+    const button = screen.getByRole("button", { name: "Post" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+
+    await waitFor(() =>
+      expect(registerReading).toHaveBeenCalledWith(
+        expect.objectContaining({ readDate: "2026-01-05" }),
+        expect.anything()
+      )
+    );
+  });
+
+  test("読了の本は記録済みの日付を入れておき、変えなければ日付を送らない", async () => {
+    const updateReading = jest.fn().mockResolvedValue({});
+    useReading.mockReturnValue({ registerReading, updateReading });
+    setReadings({
+      data: [
+        reading({
+          statusType: "DONE",
+          rate: 0,
+          thoughts: "",
+          readDate: "2026-02-10T12:00:00",
+          book: { bookId: 1, title: "Sample Book" },
+        }),
+      ],
+    });
+    renderPage();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Sample Book" }));
+    });
+
+    expect(screen.getByLabelText("読み終えた日")).toHaveValue("2026-02-10");
+    fireEvent.change(screen.getByPlaceholderText("Share your thoughts or feelings!"), {
+      target: { value: "good" },
+    });
+    const button = screen.getByRole("button", { name: "Post" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+
+    await waitFor(() => expect(updateReading).toHaveBeenCalled());
+    expect(updateReading.mock.calls[0][0]).not.toHaveProperty("readDate");
+  });
+
   test("「マイページで見る」で自分のページへ移る", async () => {
     renderPage();
     await post();

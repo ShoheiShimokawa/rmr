@@ -17,6 +17,7 @@ import { Book } from "./book/Book";
 import { BookArray } from "./book/BookArray";
 import { BookSearch } from "./book/BookSearch";
 import { ReadingRegister } from "./ReadingRegister";
+import { ReadDateDialog, readDateParams } from "./ReadDate";
 import { ReadingStatusChip } from "./book/ReadingStatusChip";
 import UserContext from "./UserProvider";
 import { toBookFromSearchResult } from "../util";
@@ -92,6 +93,7 @@ export const PostRegister = () => {
   const [showingSearchResults, setShowingSearchResults] = useState(false);
   const [pendingStatus, setPendingStatus] = useState(null);
   const [changingStatus, setChangingStatus] = useState(false);
+  const [pickingReadDate, setPickingReadDate] = useState(false);
   // Discard後にReadingRegisterを再マウントして入力欄をその場で空にするためのカウンタ。
   // react-hook-formはinitialValuesを初回マウント時にしか読まないため、keyを変えて強制的に作り直す。
   const [discardVersion, setDiscardVersion] = useState(0);
@@ -178,6 +180,7 @@ export const PostRegister = () => {
     setPendingStatus(null);
     setDiscardVersion(0);
     setMode("review");
+    setPickingReadDate(false);
     if (selectedBookId) setPostedTitle(null);
   }, [selectedBookId]);
 
@@ -221,9 +224,17 @@ export const PostRegister = () => {
     markQuotesIntroSeen();
   };
 
-  // ReadingStatusChipからの状態変更はいずれも即時書き込み
-  const handleStatusChange = async (status) => {
+  // 読了は日付を選んでから、ほかの状態は選んだ時点で書き込む
+  const handleStatusChange = (status) => {
     if (!selectedBook || changingStatus || status === displayedStatus) return;
+    if (status === "DONE") {
+      setPickingReadDate(true);
+      return;
+    }
+    writeStatus(status);
+  };
+
+  const writeStatus = async (status, dateParams) => {
     if (selectedReading?.statusType === "DONE") {
       const ok = window.confirm(
         `This book is already marked as finished. Your rating and review will stay, but it will move back to ${
@@ -242,6 +253,7 @@ export const PostRegister = () => {
           statusType: status,
           rate: 0,
           thoughts: "",
+          ...dateParams,
         },
         { sourceId: selectedBook.id }
       );
@@ -253,6 +265,7 @@ export const PostRegister = () => {
             : "Marked as completed.",
         "success"
       );
+      setPickingReadDate(false);
     } catch (error) {
       setPendingStatus(null);
       notify("Something went wrong.", "error");
@@ -486,6 +499,7 @@ export const PostRegister = () => {
                     }
                     onDraftChange={handleDraftChange}
                     updated={handlePosted}
+                    showReadDate
                     draftStatusSlot={
                       <span
                         className={`font-soft text-zinc-500 dark:text-zinc-400 hover:no-underline ${draftStatus === "error" ? "text-red-500" : ""}`}
@@ -548,6 +562,12 @@ export const PostRegister = () => {
           )}
         </Box>
       </motion.div>
+      {pickingReadDate && (
+        <ReadDateDialog
+          onClose={() => setPickingReadDate(false)}
+          onSave={(date) => writeStatus("DONE", readDateParams(date))}
+        />
+      )}
     </div>
   );
 };

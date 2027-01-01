@@ -1,6 +1,8 @@
 package com.rmr.backend.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -23,6 +25,7 @@ import com.rmr.backend.model.Reading.RegisterReading;
 import com.rmr.backend.type.BookStatusType;
 import com.rmr.backend.type.GenreType;
 import com.rmr.backend.type.LargeGenreType;
+import com.rmr.backend.util.BadRequestException;
 
 class ReadingTest {
 
@@ -105,10 +108,71 @@ class ReadingTest {
 		when(rep.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
 		Reading result = Reading.update(rep,
-				new Reading.UpdateReading(10, "2", 1, 4, BookStatusType.DONE, "great", false));
+				new Reading.UpdateReading(10, "2", 1, 4, BookStatusType.DONE, "great", false, null, null));
 
 		assertThat(result.getReadDate()).isEqualTo(readDate);
 		assertThat(result.getThoughts()).isEqualTo("great");
+	}
+
+	@Test
+	void updateReadDateChangesOnlyTheReadDate() {
+		ReadingRepository rep = mock(ReadingRepository.class);
+		Reading existing = Reading.builder().readingId(10).book(book).user(user)
+				.statusType(BookStatusType.DONE).rate(4).thoughts("great")
+				.readDate(Instant.parse("2026-02-01T00:00:00Z")).build();
+		when(rep.findById(10)).thenReturn(Optional.of(existing));
+		when(rep.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+		Reading result = Reading.updateReadDate(rep,
+				new Reading.UpdateReadDate(10, LocalDate.of(2025, 3, 10), "Asia/Tokyo"));
+
+		assertThat(result.getReadDate()).isEqualTo(Instant.parse("2025-03-10T03:00:00Z"));
+		assertThat(result.getRate()).isEqualTo(4);
+		assertThat(result.getThoughts()).isEqualTo("great");
+		assertThat(result.getUpdateDate()).isNull();
+	}
+
+	@Test
+	void updateReadDateRejectsAFutureDate() {
+		ReadingRepository rep = mock(ReadingRepository.class);
+		Reading existing = Reading.builder().readingId(10).book(book).user(user)
+				.statusType(BookStatusType.DONE).build();
+		when(rep.findById(10)).thenReturn(Optional.of(existing));
+		LocalDate future = LocalDate.now(ZoneId.of("UTC")).plusDays(2);
+
+		assertThatThrownBy(() -> Reading.updateReadDate(rep, new Reading.UpdateReadDate(10, future, "UTC")))
+				.isInstanceOf(BadRequestException.class);
+		verify(rep, never()).save(any());
+	}
+
+	@Test
+	void updateReadDateRejectsAnUnfinishedReading() {
+		ReadingRepository rep = mock(ReadingRepository.class);
+		Reading existing = Reading.builder().readingId(10).book(book).user(user)
+				.statusType(BookStatusType.DOING).build();
+		when(rep.findById(10)).thenReturn(Optional.of(existing));
+
+		assertThatThrownBy(() -> Reading.updateReadDate(rep,
+				new Reading.UpdateReadDate(10, LocalDate.of(2025, 3, 10), "UTC")))
+				.isInstanceOf(BadRequestException.class);
+		verify(rep, never()).save(any());
+	}
+
+	@Test
+	void registerUsesTheChosenReadDate() {
+		ReadingRepository rep = mock(ReadingRepository.class);
+		BookRepository bRep = mock(BookRepository.class);
+		AccountRepository aRep = mock(AccountRepository.class);
+		when(bRep.findById(1)).thenReturn(Optional.of(book));
+		when(aRep.findByUserId(2)).thenReturn(Optional.of(user));
+		when(rep.findByUserUserIdAndBookBookId(2, 1)).thenReturn(Optional.empty());
+		when(rep.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+		Reading result = Reading.register(rep, bRep, aRep, RegisterReading.builder()
+				.userId(2).bookId(1).rate(0).thoughts("").statusType(BookStatusType.DONE)
+				.readDate(LocalDate.of(2025, 3, 10)).zone("UTC").build());
+
+		assertThat(result.getReadDate()).isEqualTo(Instant.parse("2025-03-10T12:00:00Z"));
 	}
 
 	private Reading registerDone(Reading existing) {

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.rmr.backend.model.Reading;
 import com.rmr.backend.model.Reading.RegisterReading;
+import com.rmr.backend.model.Reading.UpdateReadDate;
 import com.rmr.backend.model.Reading.UpdateReading;
 import com.rmr.backend.service.ReadingService;
 
@@ -54,6 +55,11 @@ public class ReadingController {
 	@PostMapping("/reading/update")
 	public Reading update(@AuthenticationPrincipal Integer currentUserId, @RequestBody UpdateReading params) {
 		return this.service.update(currentUserId, params);
+	}
+
+	@PostMapping("/reading/read-date")
+	public Reading updateReadDate(@AuthenticationPrincipal Integer currentUserId, @RequestBody UpdateReadDate params) {
+		return this.service.updateReadDate(currentUserId, params);
 	}
 
 	@PostMapping("/reading/doing")

@@ -1,5 +1,6 @@
 package com.rmr.backend.model;
 
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -16,6 +17,7 @@ import com.rmr.backend.context.ReadingRepository;
 import com.rmr.backend.type.BookStatusType;
 import com.rmr.backend.type.GenreType;
 import com.rmr.backend.type.LargeGenreType;
+import com.rmr.backend.util.BadRequestException;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -84,6 +86,30 @@ public class Reading {
 			readDate = Instant.now();
 		}
 		statusType = next;
+	}
+
+	/**
+	 * 指定された時間帯の日付を読了日時にします。今日なら現在時刻、過去の日ならその日の正午です。
+	 * 日付が未指定ならnullを返します。
+	 */
+	private static Instant toReadInstant(LocalDate date, String zone) {
+		if (date == null) {
+			return null;
+		}
+		if (zone == null) {
+			throw new BadRequestException("Zone is required.");
+		}
+		ZoneId zoneId;
+		try {
+			zoneId = ZoneId.of(zone);
+		} catch (DateTimeException e) {
+			throw new BadRequestException("Invalid zone: " + zone);
+		}
+		LocalDate today = LocalDate.now(zoneId);
+		if (date.isAfter(today) || date.getYear() < 1900) {
+			throw new BadRequestException("Invalid read date: " + date);
+		}
+		return date.equals(today) ? Instant.now() : date.atTime(12, 0).atZone(zoneId).toInstant();
 	}
 
 	/** 最終アクティビティ日時(登録日・更新日・各ステータス変更日のうち最新のもの)。*/
@@ -186,6 +212,7 @@ public class Reading {
 			RegisterReading param) {
 		Book book = Book.get(bRep, param.bookId).orElseThrow(() -> new EntityNotFoundException("Book not found"));
 		Account user = Account.get(aRep, param.userId).orElseThrow(() -> new EntityNotFoundException("User not found"));
+		Instant readAt = param.statusType == BookStatusType.DONE ? toReadInstant(param.readDate, param.zone) : null;
 
 		Optional<Reading> existReading = rep.findByUserUserIdAndBookBookId(user.getUserId(), book.getBookId());
 		if (existReading.isPresent()) {
@@ -194,6 +221,7 @@ public class Reading {
 			if (!param.thoughts.isBlank()) reading.setThoughts(param.thoughts);
 			reading.setUpdateDate(Instant.now());
 			reading.changeStatus(param.statusType);
+			if (readAt != null) reading.setReadDate(readAt);
 			return rep.save(reading);
 		} else {
 			Reading reading = RegisterReading.builder().userId(param.userId).rate(param.rate).thoughts(param.thoughts)
@@ -203,7 +231,7 @@ public class Reading {
 			switch (reading.getStatusType()) {
 				case NONE -> reading.setToReadDate(Instant.now());
 				case DOING -> reading.setReadingDate(Instant.now());
-				case DONE -> reading.setReadDate(Instant.now());
+				case DONE -> reading.setReadDate(readAt != null ? readAt : Instant.now());
 				case INVALID -> {
 				}
 				default -> throw new IllegalStateException("Unexpected value: " + reading.getStatusType());
@@ -226,6 +254,10 @@ public class Reading {
 		private String thoughts;
 		private boolean recommended;
 		private String description;
+		/** 読み終えた日。未指定なら読了にした時点。 */
+		private LocalDate readDate;
+		/** readDateの時間帯 */
+		private String zone;
 
 		public Reading create() {
 			return Reading.builder()
@@ -242,16 +274,37 @@ public class Reading {
 	public static Reading update(ReadingRepository rep, UpdateReading params) {
 		Reading reading = rep.findById(params.readingId)
 				.orElseThrow(() -> new EntityNotFoundException("Reading not found"));
+		Instant readAt = params.statusType == BookStatusType.DONE ? toReadInstant(params.readDate, params.zone) : null;
 		reading.setRate(params.rate);
 		reading.setThoughts(params.thoughts);
 		reading.setUpdateDate(Instant.now());
 		reading.changeStatus(params.statusType);
+		if (readAt != null) reading.setReadDate(readAt);
 		return rep.save(reading);
 	}
 
 	/** 変更パラメタ */
 	public record UpdateReading(Integer readingId, String userId, Integer bookId, Integer rate,
-			BookStatusType statusType, String thoughts, boolean recommended) {
+			BookStatusType statusType, String thoughts, boolean recommended, LocalDate readDate, String zone) {
+	}
+
+	/** 読了の読書の読了日だけを変えます。 */
+	@Transactional
+	public static Reading updateReadDate(ReadingRepository rep, UpdateReadDate params) {
+		Reading reading = get(rep, params.readingId);
+		if (reading.getStatusType() != BookStatusType.DONE) {
+			throw new BadRequestException("Only a finished reading has a read date.");
+		}
+		Instant readAt = toReadInstant(params.readDate, params.zone);
+		if (readAt == null) {
+			throw new BadRequestException("Read date is required.");
+		}
+		reading.setReadDate(readAt);
+		return rep.save(reading);
+	}
+
+	/** 読了日の変更パラメタ */
+	public record UpdateReadDate(Integer readingId, LocalDate readDate, String zone) {
 	}
 
 	/** 読書を読書中にします。*/

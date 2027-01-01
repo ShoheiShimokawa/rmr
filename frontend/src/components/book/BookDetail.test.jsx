@@ -33,7 +33,10 @@ jest.mock("../Post", () => ({ Post: () => null }));
 jest.mock("../ReadingRegister", () => ({
   ReadingRegister: () => <div>review form</div>,
 }));
-jest.mock("../ReadingTimeline", () => ({ ReadingTimeline: () => null }));
+jest.mock("../ReadingTimeline", () => ({
+  ReadingTimeline: ({ onEditReadDate }) =>
+    onEditReadDate ? <button onClick={onEditReadDate}>edit date</button> : null,
+}));
 jest.mock("../highlight/BookHighlightsSection", () => ({
   BookHighlightsSection: () => null,
 }));
@@ -74,7 +77,12 @@ const completed = {
   thoughts: "",
   description: "",
   statusType: "DONE",
+  readDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+  zone: expect.any(String),
 };
+
+const saveDate = () =>
+  fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
 describe("BookDetail", () => {
   let registerReading;
@@ -142,12 +150,14 @@ describe("BookDetail", () => {
     expect(screen.getByText(EN)).toBeInTheDocument();
   });
 
-  test("本棚にない本は、Completed!を押すと読了として保存し、感想の窓は出さない", async () => {
+  test("本棚にない本は、Completed!のあと日付を保存すると読了になり、感想の窓は出さない", async () => {
     registerBook.mockResolvedValue({ data: { bookId: 1 } });
     renderAs({ userId: 1 });
 
     fireEvent.click(screen.getByText("Add bookshelf"));
     fireEvent.click(screen.getByText("Completed!"));
+    expect(registerReading).not.toHaveBeenCalled();
+    saveDate();
 
     await waitFor(() =>
       expect(mockNotify).toHaveBeenCalledWith("Marked as completed.", "success")
@@ -159,13 +169,14 @@ describe("BookDetail", () => {
   });
 
   test.each(["NONE", "DOING"])(
-    "本棚の%sの本も、Completed!を押した時点で読了として保存する",
+    "本棚の%sの本も、Completed!のあと日付を保存すると読了になる",
     async (statusType) => {
       useReadingsByBook.mockReturnValue({ data: [readingOf(statusType)] });
       renderAs({ userId: 1 });
 
       fireEvent.click(screen.getByRole("button", { name: "more" }));
       fireEvent.click(screen.getByText("Completed!"));
+      saveDate();
 
       await waitFor(() =>
         expect(mockNotify).toHaveBeenCalledWith(
@@ -225,6 +236,7 @@ describe("BookDetail", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "more" }));
     fireEvent.click(screen.getByText("Completed!"));
+    saveDate();
 
     await waitFor(() =>
       expect(mockNotify).toHaveBeenCalledWith(
@@ -233,6 +245,46 @@ describe("BookDetail", () => {
       )
     );
     expect(screen.queryByText("review form")).not.toBeInTheDocument();
+  });
+
+  test("読了の本は、選んだ過去の日付だけを直して保存する", async () => {
+    const updateReadDate = jest.fn().mockResolvedValue({});
+    useReading.mockReturnValue({ registerReading, updateReadDate });
+    useReadingsByBook.mockReturnValue({
+      data: [{ ...readingOf("DONE"), readDate: "2026-02-10T12:00:00" }],
+    });
+    renderAs({ userId: 1 });
+
+    fireEvent.click(screen.getByText("edit date"));
+    const field = screen.getByLabelText("読み終えた日");
+    expect(field).toHaveValue("2026-02-10");
+    fireEvent.change(field, { target: { value: "2026-01-05" } });
+    saveDate();
+
+    await waitFor(() =>
+      expect(mockNotify).toHaveBeenCalledWith(
+        "読み終えた日を直しました",
+        "success"
+      )
+    );
+    expect(updateReadDate).toHaveBeenCalledWith(
+      { readingId: 10, readDate: "2026-01-05", zone: expect.any(String) },
+      { bookId: 1, sourceId: "sample-id", userId: 1 }
+    );
+    expect(registerReading).not.toHaveBeenCalled();
+  });
+
+  test("未来の日付は保存できない", () => {
+    useReadingsByBook.mockReturnValue({ data: [readingOf("DOING")] });
+    renderAs({ userId: 1 });
+
+    fireEvent.click(screen.getByRole("button", { name: "more" }));
+    fireEvent.click(screen.getByText("Completed!"));
+    fireEvent.change(screen.getByLabelText("読み終えた日"), {
+      target: { value: "2999-01-01" },
+    });
+
+    expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
   });
 
   test("読了の本のreviewは、保存し直さずに感想の窓を出す", async () => {

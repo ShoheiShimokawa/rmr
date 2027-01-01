@@ -4,8 +4,10 @@ import {
   StepConnector,
   Box,
   Typography,
+  ButtonBase,
   styled,
 } from "@mui/material";
+import EditIcon from "@mui/icons-material/Edit";
 import BookmarkBorderIcon from "@mui/icons-material/BookmarkBorder";
 import MenuBookIcon from "@mui/icons-material/MenuBook";
 import DoneIcon from "@mui/icons-material/Done";
@@ -27,7 +29,8 @@ const CustomStep = styled(Step)(({ theme }) => ({
   textAlign: "center",
 }));
 
-export const ReadingTimeline = ({ reading }) => {
+/** onEditReadDateを渡すと、読了の日付を押して直せる。 */
+export const ReadingTimeline = ({ reading, onEditReadDate }) => {
   const allSteps = [
     {
       label: "To Read",
@@ -110,7 +113,24 @@ export const ReadingTimeline = ({ reading }) => {
             </Box>
 
             <div className="font-soft text-xs text-zinc-600 dark:text-zinc-400">
-              {new Date(step.date).toLocaleDateString()}
+              {step.type === "DONE" && onEditReadDate ? (
+                <ButtonBase
+                  onClick={onEditReadDate}
+                  aria-label="読み終えた日を直す"
+                  sx={{
+                    font: "inherit",
+                    gap: 0.5,
+                    px: 0.5,
+                    borderRadius: 1,
+                    textDecoration: "underline",
+                  }}
+                >
+                  {new Date(step.date).toLocaleDateString()}
+                  <EditIcon sx={{ fontSize: 13 }} />
+                </ButtonBase>
+              ) : (
+                new Date(step.date).toLocaleDateString()
+              )}
             </div>
           </CustomStep>
         ))}

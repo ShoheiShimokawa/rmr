@@ -19,6 +19,7 @@ import com.rmr.backend.model.Post;
 import com.rmr.backend.model.Reading;
 import com.rmr.backend.model.ReadingDraft;
 import com.rmr.backend.model.Reading.RegisterReading;
+import com.rmr.backend.model.Reading.UpdateReadDate;
 import com.rmr.backend.model.Reading.UpdateReading;
 import com.rmr.backend.type.BookStatusType;
 import com.rmr.backend.util.BadRequestException;
@@ -86,6 +87,12 @@ public class ReadingService {
 			ReadingDraft.delete(dRep, reading.getUser().getUserId(), reading.getBook().getBookId());
 		}
 		return reading;
+	}
+
+	/** 読了日を変更します。(自分の読書のみ) */
+	public Reading updateReadDate(Integer currentUserId, UpdateReadDate params) {
+		requireOwnership(params.readingId(), currentUserId);
+		return Reading.updateReadDate(rep, params);
 	}
 
 	/** 未読の読書を読書中にします。(自分の読書のみ) */
