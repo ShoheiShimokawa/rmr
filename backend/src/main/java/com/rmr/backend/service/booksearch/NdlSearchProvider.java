@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -22,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import javax.xml.XMLConstants;
 import javax.xml.namespace.NamespaceContext;
@@ -283,11 +285,25 @@ public class NdlSearchProvider implements BookSearchProvider {
             author = NdlAuthorNames.fromStatement(statement);
         }
         String ndc = extractNdc(xpath, bibResource);
+        List<String> titles = Collections.singletonList(textOf(xpath, bibResource, "dcterms:title[1]"));
+        List<String> seriesTitles =
+                textsOf(xpath, bibResource, "dcndl:seriesTitle//rdf:value | dcndl:seriesTitle[not(*)]");
         List<String> editionLabels = EditionClassifier.classify(
-                Collections.singletonList(textOf(xpath, bibResource, "dcterms:title[1]")),
+                titles,
                 textsOf(xpath, bibResource, "dcndl:edition"),
-                textsOf(xpath, bibResource, "dcndl:seriesTitle//rdf:value | dcndl:seriesTitle[not(*)]"),
+                seriesTitles,
                 isJuvenile(xpath, bibResource));
+        List<String> statements = textsOf(xpath, bibResource, "dc:creator");
+        List<String> authors = Stream.concat(
+                        textsOf(xpath, bibResource, "dcterms:creator/foaf:Agent/foaf:name").stream()
+                                .map(NdlAuthorNames::fromAuthorityName),
+                        statements.stream().flatMap(text -> NdlAuthorNames.allFromStatement(text).stream()))
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        boolean magazine = textsOf(xpath, bibResource, "dcndl:materialType/@*").stream()
+                .anyMatch(value -> value.equals("雑誌") || value.endsWith("/Magazine"))
+                || MagazineClassifier.fromTitles(titles);
         return new NdlRecord(
                 bibResource.getAttributeNS(RDF_NS, "about"),
                 StringUtils.hasText(rawIsbn) ? IsbnUtils.toIsbn13(rawIsbn) : null,
@@ -301,8 +317,10 @@ public class NdlSearchProvider implements BookSearchProvider {
                 toLanguageCode(textOf(xpath, bibResource, "dcterms:language[1]")),
                 ndc,
                 extractVolume(xpath, bibResource),
-                ComicClassifier.fromNdl(ndc, textsOf(xpath, bibResource, "dc:creator")),
-                editionLabels);
+                ComicClassifier.fromNdl(ndc, statements) || ComicClassifier.fromLabels(titles, seriesTitles),
+                editionLabels,
+                magazine,
+                authors);
     }
 
     /** 式に一致するすべてのノードの文字列を返す。 */
@@ -370,7 +388,19 @@ public class NdlSearchProvider implements BookSearchProvider {
                 record.language(),
                 record.volume(),
                 record.comic(),
-                record.editionLabels());
+                record.editionLabels(),
+                record.magazine(),
+                subtitle(record.title()),
+                record.authors());
+    }
+
+    /** "本タイトル : 副題" 形式の副題部分を返す。無ければnull。 */
+    private static String subtitle(String title) {
+        if (title == null) {
+            return null;
+        }
+        String[] parts = SUBTITLE_SEPARATOR.split(title, 2);
+        return parts.length == 2 ? parts[1] : null;
     }
 
     private double score(NdlRecord record, String normalizedQuery) {
@@ -508,7 +538,9 @@ public class NdlSearchProvider implements BookSearchProvider {
             String ndc,
             String volume,
             boolean comic,
-            List<String> editionLabels) {
+            List<String> editionLabels,
+            boolean magazine,
+            List<String> authors) {
     }
 
     /** dcndlレスポンスで使われる名前空間prefixとURIの対応。 */

@@ -128,6 +128,32 @@ describe("BookSearch の外国語版・お試し版", () => {
     expect(screen.getByText("見本著者")).toBeInTheDocument();
   });
 
+  test("漫画は切り替えて見て、探し直すと本に戻る", async () => {
+    renderAndSearch([
+      japanese,
+      { ...book("comic", "星の旅 漫画の巻", "ja"), comic: true },
+    ]);
+
+    const comicTab = await screen.findByRole("button", { name: "漫画 (1)" });
+    expect(screen.queryByText("星の旅 漫画の巻")).not.toBeInTheDocument();
+
+    fireEvent.click(comicTab);
+    expect(screen.getByText("星の旅 漫画の巻")).toBeInTheDocument();
+
+    search();
+    expect(
+      await screen.findByRole("button", { name: "本 (1)", pressed: true })
+    ).toBeInTheDocument();
+  });
+
+  test("本が無く漫画があれば、切り替え先を案内する", async () => {
+    renderAndSearch([{ ...japanese, comic: true }]);
+
+    expect(
+      await screen.findByText(/漫画に結果があります/)
+    ).toBeInTheDocument();
+  });
+
   test("外国語版もお試し版も無ければボタンを出さない", async () => {
     renderAndSearch([japanese]);
 

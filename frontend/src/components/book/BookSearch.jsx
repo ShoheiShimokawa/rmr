@@ -11,6 +11,12 @@ import {
   groupSearchResults,
   parseWorkTitle,
 } from "./bookGrouping";
+import {
+  CATEGORIES,
+  categoryOf,
+  filterByQuery,
+  normalizeForMatch,
+} from "./searchFilter";
 import { isBlank, toBookFromSearchResult } from "../../util";
 import InputBase from "@mui/material/InputBase";
 import IconButton from "@mui/material/IconButton";
@@ -20,7 +26,12 @@ import { useReadingsByUser } from "../../hooks/useReading";
 import { usePostCounts } from "../../hooks/usePost";
 import { BookDetail } from "./BookDetail";
 import { CustomDialog } from "../../ui/CustomDialog";
-import { Button, Chip } from "@mui/material";
+import {
+  Button,
+  Chip,
+  ToggleButton,
+  ToggleButtonGroup,
+} from "@mui/material";
 import { useNotify } from "../../hooks/NotifyProvider";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useBookSuggestions } from "../../hooks/useBookSuggestions";
@@ -82,13 +93,6 @@ export const sortByLanguagePreference = (items, preferredLanguage) => {
   const score = (item) => (item?.language === preferredLanguage ? 0 : 1);
   return [...items].sort((a, b) => score(a) - score(b));
 };
-
-/** 全角と半角、大文字と小文字をそろえ、記号と空白を取り除く。 */
-const normalizeForMatch = (text) =>
-  (text || "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[\p{P}\p{S}\s]/gu, "");
 
 /**
  * 検索結果を、優先言語の本、その中で題名が検索の言葉そのものの本、次に検索の言葉が
@@ -164,6 +168,7 @@ export const BookSearch = ({
     restored?.searchedQuery ?? ""
   );
   const [showOthers, setShowOthers] = useState(restored?.showOthers ?? false);
+  const [category, setCategory] = useState(restored?.category ?? "book");
   const [selectedBook, setSelectedBook] = useState();
   const [loading, setLoading] = useState(false);
   const { user } = useContext(UserContext);
@@ -201,9 +206,18 @@ export const BookSearch = ({
               books,
               searchedQuery: iniSearch ? searchedQuery : null,
               showOthers,
+              category,
             }
       );
-  }, [query, books, searchedQuery, iniSearch, showOthers, onSearchChange]);
+  }, [
+    query,
+    books,
+    searchedQuery,
+    iniSearch,
+    showOthers,
+    category,
+    onSearchChange,
+  ]);
 
   const handleOpenDetail = (selectedBook) => {
     setSelectedBook(toBookFromSearchResult(selectedBook));
@@ -244,6 +258,7 @@ export const BookSearch = ({
       setBooks(sortSearchResults(items, langRestrict, searchQuery));
       setSearchedQuery(searchQuery);
       setShowOthers(false);
+      setCategory("book");
       setIniSearch(true);
     } catch (error) {
       notify("Failed to search books.", "error");
@@ -325,10 +340,26 @@ export const BookSearch = ({
     setActiveSuggestionIndex(-1);
   };
 
-  const { main, others } = splitByEdition(
-    fillFromEditions(books),
-    searchedQuery
-  );
+  const matched = filterByQuery(fillFromEditions(books), searchedQuery);
+  const categories = CATEGORIES.map(({ value, label }) => {
+    const split = splitByEdition(
+      matched.filter((item) => categoryOf(item) === value),
+      searchedQuery
+    );
+    return {
+      value,
+      label,
+      ...split,
+      count: groupSearchResults(split.main).length,
+    };
+  });
+  const current = categories.find(({ value }) => value === category);
+  const { main, others } = current;
+  // 「本」に1件も無いときに、結果がある切り替え先
+  const elsewhere =
+    category === "book" && main.length === 0 && others.length === 0
+      ? categories.filter((c) => c.main.length + c.others.length > 0)
+      : [];
 
   const renderCards = (items) => (
     <div className="container mx-auto space-y-2">
@@ -469,14 +500,38 @@ export const BookSearch = ({
           <div></div>
         ) : (
           <>
-            {books.length === 0 ? (
+            {matched.length > 0 && (
+              <div className="flex justify-center mb-3">
+                <ToggleButtonGroup
+                  exclusive
+                  size="small"
+                  value={category}
+                  onChange={(event, value) => value && setCategory(value)}
+                >
+                  {categories.map(({ value, label, count }) => (
+                    <ToggleButton key={value} value={value} sx={{ px: 2 }}>
+                      {label} ({count})
+                    </ToggleButton>
+                  ))}
+                </ToggleButtonGroup>
+              </div>
+            )}
+            {matched.length === 0 ? (
               <div className="font-soft text-center text-sm text-zinc-600 dark:text-zinc-400">
                 No results were found. Try fewer keywords, check for typos,
                 or search using the original title.
               </div>
             ) : main.length === 0 ? (
               <div className="font-soft text-center text-sm text-zinc-600 dark:text-zinc-400">
-                日本語の製品版は見つかりませんでした。
+                {others.length > 0
+                  ? "日本語の製品版は見つかりませんでした。"
+                  : `${current.label}は見つかりませんでした。`}
+                {elsewhere.length > 0 && (
+                  <div>
+                    {elsewhere.map(({ label }) => label).join("と")}
+                    に結果があります。上の切り替えで見られます。
+                  </div>
+                )}
               </div>
             ) : (
               renderCards(main)

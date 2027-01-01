@@ -86,6 +86,21 @@ class GoogleBooksProviderTest {
 	}
 
 	@Test
+	void readsMagazineMarkSubtitleAndAllAuthors() {
+		String response = """
+				{"items":[{"id":"x","volumeInfo":{"title":"t","subtitle":"s",
+				"authors":["著者甲","著者乙"],"printType":"MAGAZINE"}}]}
+				""";
+		GoogleBooksProvider provider = providerWithResponse(response);
+
+		BookSearchResult result = provider.search("t", new BookSearchContext(null, null)).get(0);
+
+		assertTrue(result.magazine());
+		assertEquals("s", result.subtitle());
+		assertEquals(List.of("著者甲", "著者乙"), result.authors());
+	}
+
+	@Test
 	void returnsEmptyListWhenNoItems() {
 		GoogleBooksProvider provider = providerWithResponse("{}");
 

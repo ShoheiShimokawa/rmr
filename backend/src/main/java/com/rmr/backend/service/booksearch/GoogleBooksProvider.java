@@ -71,6 +71,16 @@ public class GoogleBooksProvider implements BookSearchProvider {
     private BookSearchResult toResult(JsonNode item) {
         JsonNode volumeInfo = item.path("volumeInfo");
         String category = firstOrNull(volumeInfo.path("categories"));
+        List<String> titles = Stream.of(volumeInfo.path("title"), volumeInfo.path("subtitle"))
+                .map(this::textOrNull)
+                .toList();
+        List<String> authors = new ArrayList<>();
+        for (JsonNode author : volumeInfo.path("authors")) {
+            String name = textOrNull(author);
+            if (name != null) {
+                authors.add(name);
+            }
+        }
         return new BookSearchResult(
                 PROVIDER_NAME,
                 textOrNull(item.path("id")),
@@ -85,12 +95,16 @@ public class GoogleBooksProvider implements BookSearchProvider {
                 category,
                 textOrNull(volumeInfo.path("language")),
                 null,
-                ComicClassifier.fromGoogleCategory(category),
+                ComicClassifier.fromGoogleCategory(category) || ComicClassifier.fromLabels(titles, List.of()),
                 EditionClassifier.classify(
-                        Stream.of(volumeInfo.path("title"), volumeInfo.path("subtitle")).map(this::textOrNull).toList(),
+                        titles,
                         List.of(),
                         List.of(),
-                        EditionClassifier.isJuvenileCategory(category)));
+                        EditionClassifier.isJuvenileCategory(category)),
+                "MAGAZINE".equals(textOrNull(volumeInfo.path("printType")))
+                        || MagazineClassifier.fromTitles(titles),
+                textOrNull(volumeInfo.path("subtitle")),
+                List.copyOf(authors));
     }
 
     /** ISBN_13があればそれを、無ければISBN_10をISBN-13に変換して使う。どちらも無ければnull。 */

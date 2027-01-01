@@ -351,6 +351,17 @@ class NdlSearchProviderTest {
     }
 
     @Test
+    void readsMagazineMaterialTypeAndAllAuthors() {
+        BookSearchResult result = searchWithVolume(
+                "<dcndl:materialType rdf:resource=\"http://ndl.go.jp/ndltype/Magazine\"/>"
+                        + "<dc:creator>著者甲 著 ; 著者乙 訳</dc:creator>");
+
+        assertEquals(true, result.magazine());
+        assertEquals(List.of("著者甲", "著者乙"), result.authors());
+        assertEquals(false, searchWithVolume("").magazine());
+    }
+
+    @Test
     void labelsEditionsFromSeriesTitleAndJuvenileClass() {
         BookSearchResult series = searchWithVolume("<dcndl:seriesTitle><rdf:Description>"
                 + "<rdf:value>角川つばさ文庫</rdf:value></rdf:Description></dcndl:seriesTitle>");
