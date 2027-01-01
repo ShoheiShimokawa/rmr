@@ -15,7 +15,7 @@ import { useReadingsByUser } from "../../hooks/useReading";
 import { usePostCounts } from "../../hooks/usePost";
 import { BookDetail } from "./BookDetail";
 import { CustomDialog } from "../../ui/CustomDialog";
-import { Chip } from "@mui/material";
+import { Button, Chip } from "@mui/material";
 import { useNotify } from "../../hooks/NotifyProvider";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useBookSuggestions } from "../../hooks/useBookSuggestions";
@@ -104,6 +104,23 @@ export const sortSearchResults = (items, preferredLanguage, query) => {
   return sortByLanguagePreference(byQuery, preferredLanguage);
 };
 
+const JAPANESE_CHARACTER = /[\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Han}]/u;
+
+/**
+ * 検索の言葉が日本語を含むときは、外国語版とお試し版をothersに分ける。
+ * 言語が分からない本はmainに残す。
+ */
+export const splitByEdition = (items, query) => {
+  if (!JAPANESE_CHARACTER.test(query)) return { main: items, others: [] };
+  const isOther = (item) =>
+    Boolean(item.language && item.language !== "ja") ||
+    Boolean(item.editionLabels?.includes("お試し版"));
+  return {
+    main: items.filter((item) => !isOther(item)),
+    others: items.filter(isOther),
+  };
+};
+
 /**
  * 本の検索窓と結果一覧。embeddedを渡すと見出しを省き、幅いっぱいに広がる
  * (PostRegisterへの埋め込み用)。onResultsChangeで検索結果を表示中かどうかを
@@ -113,6 +130,8 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
   const [query, setQuery] = useState("");
   const { notify } = useNotify();
   const [books, setBooks] = useState([]);
+  const [searchedQuery, setSearchedQuery] = useState("");
+  const [showOthers, setShowOthers] = useState(false);
   const [selectedBook, setSelectedBook] = useState();
   const [loading, setLoading] = useState(false);
   const { user } = useContext(UserContext);
@@ -177,6 +196,8 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
       const result = await findBooks(searchQuery, country, langRestrict);
       const items = result.data.items || [];
       setBooks(sortSearchResults(items, langRestrict, searchQuery));
+      setSearchedQuery(searchQuery);
+      setShowOthers(false);
       setIniSearch(true);
     } catch (error) {
       notify("Failed to search books.", "error");
@@ -251,6 +272,25 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
     setSuggestOpen(false);
     setActiveSuggestionIndex(-1);
   };
+
+  const { main, others } = splitByEdition(books, searchedQuery);
+
+  const renderCards = (items) => (
+    <div className="container mx-auto space-y-2">
+      {groupSearchResults(items).map(({ key, comic, editions }) => (
+        <SearchResultCard
+          key={key}
+          comic={comic}
+          editions={editions}
+          judgeRead={judgeRead}
+          postCounts={postCounts}
+          onSelect={(book) =>
+            !fromPost ? handleOpenDetail(book) : fromPost(book)
+          }
+        />
+      ))}
+    </div>
+  );
 
   return (
     <div>
@@ -370,26 +410,30 @@ export const BookSearch = ({ fromPost, embedded, onResultsChange }) => {
           <div></div>
         ) : (
           <>
-            {books && books.length >= 1 ? (
-              <div className="container mx-auto space-y-2">
-                {groupSearchResults(books).map(({ key, comic, editions }) => (
-                  <SearchResultCard
-                    key={key}
-                    comic={comic}
-                    editions={editions}
-                    judgeRead={judgeRead}
-                    postCounts={postCounts}
-                    onSelect={(book) =>
-                      !fromPost ? handleOpenDetail(book) : fromPost(book)
-                    }
-                  />
-                ))}
-              </div>
-            ) : (
+            {books.length === 0 ? (
               <div className="font-soft text-center text-sm text-zinc-600 dark:text-zinc-400">
                 No results were found. Try fewer keywords, check for typos,
                 or search using the original title.
               </div>
+            ) : main.length === 0 ? (
+              <div className="font-soft text-center text-sm text-zinc-600 dark:text-zinc-400">
+                日本語の製品版は見つかりませんでした。
+              </div>
+            ) : (
+              renderCards(main)
+            )}
+            {others.length > 0 && (
+              <>
+                <div className="flex justify-center my-3">
+                  <Button
+                    aria-expanded={showOthers}
+                    onClick={() => setShowOthers((value) => !value)}
+                  >
+                    外国語版・お試し版も見る
+                  </Button>
+                </div>
+                {showOthers && renderCards(others)}
+              </>
             )}
           </>
         )}

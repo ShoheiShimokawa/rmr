@@ -396,6 +396,9 @@ public class NdlSearchProvider implements BookSearchProvider {
         if (record.language() != null && !"ja".equals(record.language())) {
             score -= 50;
         }
+        if (record.editionLabels().contains(EditionClassifier.TRIAL)) {
+            score -= 100;
+        }
         score += yearBonus(record.publishedDate());
         return score;
     }

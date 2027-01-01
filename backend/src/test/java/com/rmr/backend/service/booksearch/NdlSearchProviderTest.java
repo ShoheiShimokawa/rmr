@@ -247,6 +247,19 @@ class NdlSearchProviderTest {
     }
 
     @Test
+    void trialEditionIsRankedBelowProductEdition() {
+        String trial = record("R55", "吾輩は猫である", null, "夏目, 漱石", null, "978-4-00-000013-6", "2024", "jpn", "913.6")
+                .replace("</dcndl:BibResource>", "<dcndl:edition>お試し版</dcndl:edition></dcndl:BibResource>");
+        String product = record("R56", "吾輩は猫である", null, "夏目, 漱石", null, "978-4-10-101001-4", "2003", "jpn", "913.6");
+        RestTemplate restTemplate = restTemplateAnswering(q -> envelope(2, trial, product));
+
+        List<BookSearchResult> results = provider(restTemplate).search("吾輩は猫である", new BookSearchContext(null, null));
+
+        assertEquals("https://ndlsearch.ndl.go.jp/books/R56#material", results.get(0).sourceId());
+        assertEquals(List.of("お試し版"), results.get(1).editionLabels());
+    }
+
+    @Test
     void dedupesSameIsbnAcrossTitleAndCreatorQueries() {
         String same = record("R60", "コミック東野圭吾ミステリー", null, "東野, 圭吾", null, "978-4-00-000006-8", "2019", "jpn", "726.1");
         RestTemplate restTemplate = restTemplateAnswering(q -> envelope(1, same));

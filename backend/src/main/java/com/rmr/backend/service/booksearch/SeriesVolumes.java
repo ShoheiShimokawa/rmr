@@ -211,11 +211,11 @@ final class SeriesVolumes {
         return best;
     }
 
-    /** 著者と数えられる巻がそろわない本はnull。 */
+    /** お試し版と、著者と数えられる巻がそろわない本はnull。 */
     private static Work workOf(BookSearchResult book, Parsed parsed) {
         String author = BookMatchKeys.normalize(book.author());
         List<Volume> volumes = parsed.volumes();
-        if (parsed.base().isEmpty() || author.isEmpty() || volumes.isEmpty()
+        if (book.editionLabels().contains(EditionClassifier.TRIAL) || parsed.base().isEmpty() || author.isEmpty() || volumes.isEmpty()
                 || !volumes.get(volumes.size() - 1).countable()) {
             return null;
         }
