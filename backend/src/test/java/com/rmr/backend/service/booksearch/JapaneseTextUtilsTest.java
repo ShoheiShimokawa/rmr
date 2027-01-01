@@ -46,4 +46,16 @@ class JapaneseTextUtilsTest {
     void emptyInput() {
         assertFalse(JapaneseTextUtils.containsJapanese(""));
     }
+
+    @Test
+    void kanjiWithoutKana() {
+        assertTrue(JapaneseTextUtils.containsKanjiWithoutKana("火花"));
+        assertTrue(JapaneseTextUtils.containsKanjiWithoutKana("火花 2015"));
+        assertFalse(JapaneseTextUtils.containsKanjiWithoutKana("舟を編む"));
+        assertFalse(JapaneseTextUtils.containsKanjiWithoutKana("重力ピエロ"));
+        assertFalse(JapaneseTextUtils.containsKanjiWithoutKana("重力ﾋﾟｴﾛ"));
+        assertFalse(JapaneseTextUtils.containsKanjiWithoutKana("Harry Potter"));
+        assertFalse(JapaneseTextUtils.containsKanjiWithoutKana(""));
+        assertFalse(JapaneseTextUtils.containsKanjiWithoutKana(null));
+    }
 }

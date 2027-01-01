@@ -4,16 +4,17 @@ import java.text.Normalizer;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,27 +25,25 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClientException;
 
 /**
- * クエリを正規化し、日本語クエリはNDLサーチ、それ以外はGoogle Booksを優先して検索する。
- * 優先プロバイダの結果が空または失敗した場合のみ、もう一方にフォールバックする。
- * 結果はキャッシュし、Google Booksの結果は言語と地域の指定ごとに分ける。
+ * クエリを正規化してGoogle Booksを検索し、結果が空または失敗した場合のみNDLサーチにフォールバックする。
+ * 結果は言語と地域の指定ごとにキャッシュする。
  *
- * <p>日本語クエリでは、NDLサーチが一定時間(hedge delay)内に返らない場合にGoogle Booksを並行して開始し、
- * Google Booksの結果が日本語の本を半分以上含んでいれば、NDLサーチを待たずに返し、
- * 後から届いたNDLサーチの結果は次の検索のためにキャッシュする。日本語の本が少なければ、
- * NDLサーチを時間予算まで待つ。
- * NDLサーチの結果には openBD(書影・内容紹介) と Google Books Dynamic Links(書影) を並列に問い合わせて補完し、
- * NDLサーチの結果のキャッシュは、Google Booksの結果より長い期限を持つ。
+ * <p>言語の指定が日本語で、クエリが漢字を含みかなを含まず、Google Booksの結果に日本語の本が半分未満のときは、
+ * クエリに「小説」を足してGoogle Booksにもう一度だけ問い合わせ、クエリの言葉を書名か著者名に含む日本語の本を、
+ * 元の結果の後ろに加える。
  *
- * <p>NDLサーチの結果で上下巻や続き物に抜けがあれば、上位の作品に限って同じ書名・著者で問い合わせ直し、
- * 足りない巻を加える。
+ * <p>NDLサーチの結果には openBD(書影・内容紹介) と Google Books Dynamic Links(書影) を並列に問い合わせて補完する。
+ * 上下巻や続き物に抜けがあれば、上位の作品に限って同じ書名・著者で問い合わせ直し、足りない巻を加える。
  */
 @Service
 public class BookSearchOrchestrator {
 
     private static final Logger log = LoggerFactory.getLogger(BookSearchOrchestrator.class);
     private static final int CACHE_MAX_ENTRIES = 500;
-    private static final Duration CACHE_TTL = Duration.ofHours(6);
-    private static final Duration FALLBACK_CACHE_TTL = Duration.ofMinutes(10);
+    private static final Duration CACHE_TTL = Duration.ofMinutes(10);
+    private static final Duration VOLUME_CACHE_TTL = Duration.ofHours(6);
+
+    private static final String NOVEL_KEYWORD = "小説";
 
     private static final int MAX_COMPLETED_WORKS = 3;
     private static final int MAX_ADDED_PER_WORK = 10;
@@ -60,7 +59,7 @@ public class BookSearchOrchestrator {
     private final OpenBdClient openBdClient;
     private final GoogleBooksCoverClient googleBooksCoverClient;
     private final Executor executor;
-    private final long hedgeDelayMillis;
+    private final long googleBudgetMillis;
     private final ResultCache cache = new ResultCache();
 
     public BookSearchOrchestrator(
@@ -69,93 +68,83 @@ public class BookSearchOrchestrator {
             OpenBdClient openBdClient,
             GoogleBooksCoverClient googleBooksCoverClient,
             @Qualifier("applicationTaskExecutor") Executor executor,
-            @Value("${booksearch.hedge-delay-ms}") long hedgeDelayMillis) {
+            @Value("${booksearch.google-time-budget-ms}") long googleBudgetMillis) {
         this.ndlProvider = ndlProvider;
         this.googleBooksProvider = googleBooksProvider;
         this.openBdClient = openBdClient;
         this.googleBooksCoverClient = googleBooksCoverClient;
         this.executor = executor;
-        this.hedgeDelayMillis = hedgeDelayMillis;
+        this.googleBudgetMillis = googleBudgetMillis;
     }
 
     public List<BookSearchResult> search(String rawQuery, BookSearchContext context) {
         String query = normalize(rawQuery);
-        String ndlKey = String.join("\n", "ndl", query);
-        String googleKey = String.join("\n", "google",
+        String key = String.join("\n",
                 String.valueOf(context == null ? null : context.languageHint()),
                 String.valueOf(context == null ? null : context.countryHint()),
                 query);
-        if (!shouldPreferNdl(query, context)) {
-            List<BookSearchResult> cached = cache.get(googleKey);
-            if (cached != null) {
-                return cached;
-            }
-            List<BookSearchResult> results = safeSearch(googleBooksProvider, query, context);
-            if (!results.isEmpty()) {
-                cache.put(googleKey, results, FALLBACK_CACHE_TTL);
-                return results;
-            }
-            results = safeSearch(ndlProvider, query, context);
-            if (!results.isEmpty()) {
-                results = enrich(completeVolumes(results).results());
-            }
-            return results;
-        }
-
-        List<BookSearchResult> cached = cache.get(ndlKey);
-        if (cached == null) {
-            cached = cache.get(googleKey);
-        }
+        List<BookSearchResult> cached = cache.get(key);
         if (cached != null) {
             return cached;
         }
-
-        CompletableFuture<List<BookSearchResult>> ndlFuture = searchAsync(ndlProvider, query, context);
-        CompletableFuture<List<BookSearchResult>> googleFuture = null;
-        List<BookSearchResult> ndlResults = awaitUpTo(ndlFuture, hedgeDelayMillis);
-        if (ndlResults == null) {
-            googleFuture = searchAsync(googleBooksProvider, query, context);
-            CompletableFuture.anyOf(ndlFuture, googleFuture).join();
-            if (!ndlFuture.isDone() && isMostlyJapanese(googleFuture.join())) {
-                List<BookSearchResult> googleResults = googleFuture.join();
-                cache.put(googleKey, googleResults, FALLBACK_CACHE_TTL);
-                cacheWhenReady(ndlKey, ndlFuture);
-                return googleResults;
-            }
-            ndlResults = ndlFuture.join();
+        List<BookSearchResult> results = searchGoogle(query, context);
+        if (results.isEmpty()) {
+            results = enrich(completeVolumes(safeSearch(ndlProvider, query, context)));
         }
-
-        if (!ndlResults.isEmpty()) {
-            return completeAndCache(ndlKey, ndlResults);
+        if (!results.isEmpty()) {
+            cache.put(key, results, CACHE_TTL);
         }
-        List<BookSearchResult> googleResults = googleFuture != null
-                ? googleFuture.join()
-                : safeSearch(googleBooksProvider, query, context);
-        if (!googleResults.isEmpty()) {
-            cache.put(googleKey, googleResults, FALLBACK_CACHE_TTL);
-        }
-        return googleResults;
+        return results;
     }
 
-    /** NDLサーチの結果に足りない巻と書影を補い、キャッシュに入れて返す。 */
-    private List<BookSearchResult> completeAndCache(String key, List<BookSearchResult> ndlResults) {
-        Completion completion = completeVolumes(ndlResults);
-        List<BookSearchResult> enriched = enrich(completion.results());
-        cache.put(key, enriched, completion.succeeded() ? CACHE_TTL : FALLBACK_CACHE_TTL);
-        return enriched;
+    /** Google Booksを検索し、日本語の本が足りなければ、もう一度だけ、半分の時間予算で問い合わせて補う。 */
+    private List<BookSearchResult> searchGoogle(String query, BookSearchContext context) {
+        List<BookSearchResult> results = searchGoogleWithin(googleBudgetMillis, query, context);
+        if (results.isEmpty() || isMostlyJapanese(results) || !canSupplement(query, context)) {
+            return results;
+        }
+        List<BookSearchResult> candidates =
+                searchGoogleWithin(googleBudgetMillis / 2, query + " " + NOVEL_KEYWORD, context);
+        return Stream.concat(results.stream(), japaneseMatches(query, results, candidates).stream()).toList();
     }
 
-    /** 応答を返した後に届くNDLサーチの結果を、キャッシュに入れる。 */
-    private void cacheWhenReady(String key, CompletableFuture<List<BookSearchResult>> ndlFuture) {
-        // 補完は共有のexecutorの完了を待つため、別のスレッドプールで実行する
-        ndlFuture.thenAcceptAsync(results -> {
-            if (!results.isEmpty()) {
-                completeAndCache(key, results);
-            }
-        }).exceptionally(e -> {
-            log.warn("book search cache update failed", e);
-            return null;
-        });
+    /** 時間内に応答が無い場合や失敗した場合は空を返す。 */
+    private List<BookSearchResult> searchGoogleWithin(long budgetMillis, String query, BookSearchContext context) {
+        return CompletableFuture.supplyAsync(() -> safeSearch(googleBooksProvider, query, context), executor)
+                .completeOnTimeout(List.of(), budgetMillis, TimeUnit.MILLISECONDS)
+                .exceptionally(e -> {
+                    log.warn("Google Books search failed unexpectedly", e);
+                    return List.of();
+                })
+                .join();
+    }
+
+    /** 中国語の本と区別が付きにくい、かなを含まない漢字のクエリを、日本語を指定して検索していればtrue。 */
+    private static boolean canSupplement(String query, BookSearchContext context) {
+        return context != null
+                && "ja".equalsIgnoreCase(context.languageHint())
+                && JapaneseTextUtils.containsKanjiWithoutKana(query)
+                && !query.contains(NOVEL_KEYWORD);
+    }
+
+    /** 候補のうち、元の結果に無く、クエリの言葉をすべて書名か著者名に含む日本語の本。 */
+    private static List<BookSearchResult> japaneseMatches(
+            String query, List<BookSearchResult> results, List<BookSearchResult> candidates) {
+        List<String> words = Stream.of(query.split("\\s+"))
+                .map(BookMatchKeys::normalize)
+                .filter(word -> !word.isEmpty())
+                .toList();
+        Set<String> knownIds = new HashSet<>();
+        results.forEach(result -> knownIds.add(result.sourceId()));
+        return candidates.stream()
+                .filter(candidate -> "ja".equals(candidate.language()))
+                .filter(candidate -> {
+                    String title = BookMatchKeys.normalize(candidate.title());
+                    String author = BookMatchKeys.normalize(candidate.author());
+                    return words.stream().allMatch(word -> title.contains(word) || author.contains(word));
+                })
+                .filter(candidate -> knownIds.add(candidate.sourceId()))
+                .toList();
     }
 
     /** 日本語の本が半分以上を占めていればtrue。 */
@@ -193,36 +182,33 @@ public class BookSearchOrchestrator {
                 .stream()
                 .map(SeriesVolumes::labelVolume)
                 .toList());
-        volumeCache.put(key, others, CACHE_TTL);
+        volumeCache.put(key, others, VOLUME_CACHE_TTL);
         return others;
     }
 
     /** 抜けのある作品の巻を、その作品の最初の本の後ろに加える。 */
-    private Completion completeVolumes(List<BookSearchResult> results) {
+    private List<BookSearchResult> completeVolumes(List<BookSearchResult> results) {
         List<SeriesVolumes.Gap> gaps = SeriesVolumes.findGaps(results, MAX_COMPLETED_WORKS);
         if (gaps.isEmpty()) {
-            return new Completion(results, true);
+            return results;
         }
         long deadline = System.nanoTime() + COMPLETION_BUDGET.toNanos();
-        boolean succeeded = true;
         Map<Integer, List<BookSearchResult>> additions = new HashMap<>();
         for (SeriesVolumes.Gap gap : gaps) {
             long remaining = deadline - System.nanoTime();
             List<BookSearchResult> candidates = remaining > 0
                     ? lookupVolumes(gap.queryTitle(), gap.author(), Duration.ofNanos(remaining))
                     : null;
-            if (candidates == null) {
-                succeeded = false;
-                continue;
+            if (candidates != null) {
+                additions.put(gap.firstIndex(), SeriesVolumes.missingVolumes(gap, candidates, MAX_ADDED_PER_WORK));
             }
-            additions.put(gap.firstIndex(), SeriesVolumes.missingVolumes(gap, candidates, MAX_ADDED_PER_WORK));
         }
         List<BookSearchResult> completed = new ArrayList<>(results.size());
         for (int i = 0; i < results.size(); i++) {
             completed.add(results.get(i));
             completed.addAll(additions.getOrDefault(i, List.of()));
         }
-        return new Completion(completed, succeeded);
+        return completed;
     }
 
     /** 巻の候補を問い合わせる。失敗した場合はnull。 */
@@ -234,46 +220,12 @@ public class BookSearchOrchestrator {
         }
         try {
             List<BookSearchResult> found = ndlProvider.searchVolumes(title, author, budget);
-            volumeCache.put(key, found, CACHE_TTL);
+            volumeCache.put(key, found, VOLUME_CACHE_TTL);
             return found;
         } catch (RestClientException e) {
             log.warn("book volume lookup failed", e);
             return null;
         }
-    }
-
-    private record Completion(List<BookSearchResult> results, boolean succeeded) {
-    }
-
-    private CompletableFuture<List<BookSearchResult>> searchAsync(
-            BookSearchProvider provider, String query, BookSearchContext context) {
-        return CompletableFuture.supplyAsync(() -> safeSearch(provider, query, context), executor)
-                .exceptionally(e -> {
-                    log.warn("book search provider failed unexpectedly: {}", provider.getClass().getSimpleName(), e);
-                    return List.of();
-                });
-    }
-
-    /** 指定時間だけ完了を待つ。時間内に完了しなければnullを返し、処理自体は継続させる。 */
-    private List<BookSearchResult> awaitUpTo(CompletableFuture<List<BookSearchResult>> future, long millis) {
-        try {
-            return future.get(millis, TimeUnit.MILLISECONDS);
-        } catch (TimeoutException e) {
-            return null;
-        } catch (ExecutionException e) {
-            return List.of();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return List.of();
-        }
-    }
-
-    /** クエリ文字列に日本語が含まれるかを最優先のシグナルとし、次点でlanguageHintを見る。 */
-    private boolean shouldPreferNdl(String query, BookSearchContext context) {
-        if (JapaneseTextUtils.containsJapanese(query)) {
-            return true;
-        }
-        return context != null && "ja".equalsIgnoreCase(context.languageHint());
     }
 
     /** HTTPレベルの例外(タイムアウト・接続失敗等)を吸収し、検索全体を失敗させない。 */

@@ -1,6 +1,7 @@
 package com.rmr.backend.service.booksearch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -11,14 +12,18 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.web.client.RestClientException;
 
 import com.rmr.backend.service.booksearch.OpenBdClient.OpenBdBook;
@@ -37,6 +42,12 @@ class BookSearchOrchestratorTest {
             "GOOGLE_BOOKS", "google-2", "9784101010021", "坊っちゃん", null,
             "夏目漱石", null, null, null, "1906", null, "ja");
 
+    private static final BookSearchContext JAPANESE = new BookSearchContext("ja", "JP");
+
+    private static BookSearchResult googleBook(String id, String title, String author, String language) {
+        return new BookSearchResult("GOOGLE_BOOKS", id, null, title, null, author, null, null, null, null, null, language);
+    }
+
     private BookSearchProvider ndlProvider;
     private BookSearchProvider googleBooksProvider;
     private OpenBdClient openBdClient;
@@ -44,36 +55,27 @@ class BookSearchOrchestratorTest {
     private BookSearchOrchestrator orchestrator;
 
     private void setUp() {
+        setUp(Runnable::run, 2000);
+    }
+
+    private void setUp(Executor executor, long googleBudgetMillis) {
         ndlProvider = mock(BookSearchProvider.class);
         googleBooksProvider = mock(BookSearchProvider.class);
         openBdClient = mock(OpenBdClient.class);
         googleBooksCoverClient = mock(GoogleBooksCoverClient.class);
-        orchestrator = new BookSearchOrchestrator(ndlProvider, googleBooksProvider, openBdClient, googleBooksCoverClient, Runnable::run, 2000);
+        orchestrator = new BookSearchOrchestrator(ndlProvider, googleBooksProvider, openBdClient, googleBooksCoverClient, executor, googleBudgetMillis);
     }
 
-    @Test
-    void japaneseQueryPrefersNdlAndDoesNotCallGoogleBooks() {
+    @ParameterizedTest
+    @CsvSource({"夏目漱石, ", "夏目漱石, ja", "natsume soseki, ja", "Harry Potter, en"})
+    void googleBooksResultIsReturnedWithoutCallingNdl(String query, String languageHint) {
         setUp();
-        when(ndlProvider.search(anyString(), any())).thenReturn(List.of(NDL_RESULT));
-        when(openBdClient.fetchBooks(anyList())).thenReturn(Map.of());
+        when(googleBooksProvider.search(anyString(), any())).thenReturn(List.of(GOOGLE_JAPANESE_RESULT));
 
-        List<BookSearchResult> results = orchestrator.search("夏目漱石", new BookSearchContext(null, null));
+        List<BookSearchResult> results = orchestrator.search(query, new BookSearchContext(languageHint, null));
 
-        assertEquals(1, results.size());
-        assertEquals("NDL_SEARCH", results.get(0).provider());
-        verify(googleBooksProvider, never()).search(anyString(), any());
-    }
-
-    @Test
-    void fallsBackToGoogleBooksWhenNdlReturnsEmpty() {
-        setUp();
-        when(ndlProvider.search(anyString(), any())).thenReturn(List.of());
-        when(googleBooksProvider.search(anyString(), any())).thenReturn(List.of(GOOGLE_RESULT));
-
-        List<BookSearchResult> results = orchestrator.search("夏目漱石", new BookSearchContext(null, null));
-
-        assertEquals(1, results.size());
-        assertEquals("GOOGLE_BOOKS", results.get(0).provider());
+        assertEquals(List.of(GOOGLE_JAPANESE_RESULT), results);
+        verify(ndlProvider, never()).search(anyString(), any());
         // Google Books採用時は書影補完を行わない
         verify(openBdClient, never()).fetchBooks(anyList());
         verify(googleBooksCoverClient, never()).fetchThumbnails(anyList());
@@ -92,18 +94,6 @@ class BookSearchOrchestratorTest {
     }
 
     @Test
-    void languageHintPrefersNdlEvenForRomajiQuery() {
-        setUp();
-        when(ndlProvider.search(anyString(), any())).thenReturn(List.of(NDL_RESULT));
-        when(openBdClient.fetchBooks(anyList())).thenReturn(Map.of());
-
-        List<BookSearchResult> results = orchestrator.search("natsume soseki", new BookSearchContext("ja", "JP"));
-
-        assertEquals("NDL_SEARCH", results.get(0).provider());
-        verify(googleBooksProvider, never()).search(anyString(), any());
-    }
-
-    @Test
     void fallsBackToNdlWhenGoogleBooksEmptyAndEnrichesWithThumbnail() {
         setUp();
         when(googleBooksProvider.search(anyString(), any())).thenReturn(List.of());
@@ -119,15 +109,15 @@ class BookSearchOrchestratorTest {
     }
 
     @Test
-    void primaryProviderExceptionTriggersFallback() {
+    void googleBooksFailureFallsBackToNdl() {
         setUp();
-        when(ndlProvider.search(anyString(), any())).thenThrow(new RestClientException("timeout"));
-        when(googleBooksProvider.search(anyString(), any())).thenReturn(List.of(GOOGLE_RESULT));
+        when(googleBooksProvider.search(anyString(), any())).thenThrow(new RestClientException("429"));
+        when(ndlProvider.search(anyString(), any())).thenReturn(List.of(NDL_RESULT));
 
-        List<BookSearchResult> results = orchestrator.search("夏目漱石", new BookSearchContext(null, null));
+        List<BookSearchResult> results = orchestrator.search("夏目漱石", new BookSearchContext("ja", "JP"));
 
         assertEquals(1, results.size());
-        assertEquals("GOOGLE_BOOKS", results.get(0).provider());
+        assertEquals("NDL_SEARCH", results.get(0).provider());
     }
 
     @Test
@@ -198,50 +188,24 @@ class BookSearchOrchestratorTest {
     }
 
     @Test
-    void slowNdlTriggersHedgedGoogleSearchAndGoogleResultIsUsedWhenNdlIsEmpty() throws Exception {
+    void unresponsiveGoogleBooksFallsBackToNdlWithinItsBudget() {
         ExecutorService pool = Executors.newFixedThreadPool(3);
+        CountDownLatch release = new CountDownLatch(1);
         try {
-            ndlProvider = mock(BookSearchProvider.class);
-            googleBooksProvider = mock(BookSearchProvider.class);
-            openBdClient = mock(OpenBdClient.class);
-            googleBooksCoverClient = mock(GoogleBooksCoverClient.class);
-            orchestrator = new BookSearchOrchestrator(ndlProvider, googleBooksProvider, openBdClient, googleBooksCoverClient, pool, 50);
-            when(ndlProvider.search(anyString(), any())).thenAnswer(inv -> {
-                Thread.sleep(300);
-                return List.of();
+            setUp(pool, 200);
+            when(googleBooksProvider.search(anyString(), any())).thenAnswer(inv -> {
+                release.await(10, TimeUnit.SECONDS);
+                return List.of(GOOGLE_JAPANESE_RESULT);
             });
-            when(googleBooksProvider.search(anyString(), any())).thenReturn(List.of(GOOGLE_RESULT));
+            when(ndlProvider.search(anyString(), any())).thenReturn(List.of(NDL_RESULT));
 
-            List<BookSearchResult> results = orchestrator.search("夏目漱石", new BookSearchContext(null, null));
-
-            assertEquals("GOOGLE_BOOKS", results.get(0).provider());
-            verify(googleBooksProvider, times(1)).search(anyString(), any());
-        } finally {
-            pool.shutdownNow();
-        }
-    }
-
-    @Test
-    void slowButSuccessfulNdlStillWinsOverHedgedGoogle() throws Exception {
-        ExecutorService pool = Executors.newFixedThreadPool(3);
-        try {
-            ndlProvider = mock(BookSearchProvider.class);
-            googleBooksProvider = mock(BookSearchProvider.class);
-            openBdClient = mock(OpenBdClient.class);
-            googleBooksCoverClient = mock(GoogleBooksCoverClient.class);
-            orchestrator = new BookSearchOrchestrator(ndlProvider, googleBooksProvider, openBdClient, googleBooksCoverClient, pool, 50);
-            when(ndlProvider.search(anyString(), any())).thenAnswer(inv -> {
-                Thread.sleep(300);
-                return List.of(NDL_RESULT);
-            });
-            when(googleBooksProvider.search(anyString(), any())).thenReturn(List.of(GOOGLE_RESULT));
-            when(openBdClient.fetchBooks(anyList())).thenReturn(Map.of());
-            when(googleBooksCoverClient.fetchThumbnails(anyList())).thenReturn(Map.of());
-
-            List<BookSearchResult> results = orchestrator.search("夏目漱石", new BookSearchContext(null, null));
+            List<BookSearchResult> results = assertTimeout(
+                    Duration.ofSeconds(5), () -> orchestrator.search("夏目漱石", JAPANESE));
 
             assertEquals("NDL_SEARCH", results.get(0).provider());
+            verify(googleBooksProvider, times(1)).search(anyString(), any());
         } finally {
+            release.countDown();
             pool.shutdownNow();
         }
     }
@@ -249,8 +213,8 @@ class BookSearchOrchestratorTest {
     @Test
     void fallbackResultIsCachedToo() {
         setUp();
-        when(ndlProvider.search(anyString(), any())).thenReturn(List.of());
-        when(googleBooksProvider.search(anyString(), any())).thenReturn(List.of(GOOGLE_RESULT));
+        when(googleBooksProvider.search(anyString(), any())).thenReturn(List.of());
+        when(ndlProvider.search(anyString(), any())).thenReturn(List.of(NDL_RESULT));
 
         orchestrator.search("夏目漱石", new BookSearchContext(null, null));
         orchestrator.search("夏目漱石", new BookSearchContext(null, null));
@@ -270,6 +234,19 @@ class BookSearchOrchestratorTest {
         verify(googleBooksProvider, times(1)).search(anyString(), any());
     }
 
+    @ParameterizedTest
+    @CsvSource({"en, JP", "ja, US"})
+    void cachedResultIsNotSharedWhenOnlyLanguageOrCountryDiffers(String language, String country) {
+        setUp();
+        BookSearchContext other = new BookSearchContext(language, country);
+        when(googleBooksProvider.search("Harry Potter", other)).thenReturn(List.of(GOOGLE_RESULT));
+        when(googleBooksProvider.search("Harry Potter", JAPANESE)).thenReturn(List.of(GOOGLE_JAPANESE_RESULT));
+
+        orchestrator.search("Harry Potter", other);
+
+        assertEquals(List.of(GOOGLE_JAPANESE_RESULT), orchestrator.search("Harry Potter", JAPANESE));
+    }
+
     @Test
     void googleResultsAreCachedPerLanguageAndCountry() {
         setUp();
@@ -286,37 +263,101 @@ class BookSearchOrchestratorTest {
     }
 
     @Test
-    void mostlyJapaneseGoogleResultIsReturnedWithoutWaitingForSlowNdl() throws Exception {
+    void kanjiQueryWithFewJapaneseBooksIsSupplementedOnce() {
+        setUp();
+        BookSearchResult chinese = googleBook("zh-1", "火花", "作者甲", "zh");
+        BookSearchResult alreadyFound = googleBook("ja-1", "火花の記録", "著者一", "ja");
+        BookSearchResult otherChinese = googleBook("zh-2", "点燃火花", "作者乙", "zh-CN");
+        BookSearchResult added = googleBook("ja-2", "火 花(文庫)", "著者二", "ja");
+        when(ndlProvider.search(anyString(), any())).thenReturn(List.of());
+        when(googleBooksProvider.search("火花", JAPANESE)).thenReturn(List.of(chinese, alreadyFound, otherChinese));
+        when(googleBooksProvider.search("火花 小説", JAPANESE)).thenReturn(List.of(
+                alreadyFound,
+                googleBook("ja-3", "近代小説事典", "著者三", "ja"),
+                googleBook("zh-3", "火花小説集", "作者丙", "zh"),
+                added));
+
+        List<BookSearchResult> results = orchestrator.search("火花", JAPANESE);
+        orchestrator.search("火花", JAPANESE);
+
+        assertEquals(List.of(chinese, alreadyFound, otherChinese, added), results);
+        verify(googleBooksProvider, times(2)).search(anyString(), any());
+    }
+
+    @Test
+    void supplementMatchesEveryWordAgainstTitleOrAuthor() {
+        setUp();
+        BookSearchResult chinese = googleBook("zh-1", "火花", "作者甲", "zh");
+        BookSearchResult added = googleBook("ja-1", "火花", "著者 一郎", "ja");
+        when(ndlProvider.search(anyString(), any())).thenReturn(List.of());
+        when(googleBooksProvider.search("火花 著者一郎", JAPANESE)).thenReturn(List.of(chinese));
+        when(googleBooksProvider.search("火花 著者一郎 小説", JAPANESE)).thenReturn(List.of(
+                googleBook("ja-2", "火花", "別人", "ja"), added));
+
+        assertEquals(List.of(chinese, added), orchestrator.search("火花 著者一郎", JAPANESE));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "舟を編む, ja, zh",
+            "重力ピエロ, ja, zh",
+            "Harry Potter, ja, en",
+            "火花 小説, ja, zh",
+            "火花, zh, zh",
+            "火花, en, zh",
+            "火花, ja, ja",
+    })
+    void googleBooksIsAskedOnlyOnceWhenSupplementIsNotNeeded(String query, String languageHint, String resultLanguage) {
+        setUp();
+        List<BookSearchResult> found = List.of(googleBook("g-1", query, "著者", resultLanguage));
+        when(ndlProvider.search(anyString(), any())).thenReturn(List.of());
+        when(googleBooksProvider.search(anyString(), any())).thenReturn(found);
+
+        assertEquals(found, orchestrator.search(query, new BookSearchContext(languageHint, "JP")));
+        verify(googleBooksProvider, times(1)).search(anyString(), any());
+    }
+
+    @Test
+    void emptyGoogleResultIsNotSupplemented() {
+        setUp();
+        when(ndlProvider.search(anyString(), any())).thenReturn(List.of());
+        when(googleBooksProvider.search(anyString(), any())).thenThrow(new RestClientException("429"));
+
+        assertTrue(orchestrator.search("火花", JAPANESE).isEmpty());
+        verify(googleBooksProvider, times(1)).search(anyString(), any());
+    }
+
+    @Test
+    void firstGoogleResultIsKeptWhenSupplementFails() {
+        setUp();
+        BookSearchResult chinese = googleBook("zh-1", "火花", "作者甲", "zh");
+        when(ndlProvider.search(anyString(), any())).thenReturn(List.of());
+        when(googleBooksProvider.search("火花", JAPANESE)).thenReturn(List.of(chinese));
+        when(googleBooksProvider.search("火花 小説", JAPANESE)).thenThrow(new RestClientException("429"));
+
+        assertEquals(List.of(chinese), orchestrator.search("火花", JAPANESE));
+    }
+
+    @Test
+    void slowSupplementIsNotWaitedForBeyondItsBudget() {
         ExecutorService pool = Executors.newFixedThreadPool(3);
-        CountDownLatch ndlMayAnswer = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
         try {
-            ndlProvider = mock(BookSearchProvider.class);
-            googleBooksProvider = mock(BookSearchProvider.class);
-            openBdClient = mock(OpenBdClient.class);
-            googleBooksCoverClient = mock(GoogleBooksCoverClient.class);
-            orchestrator = new BookSearchOrchestrator(ndlProvider, googleBooksProvider, openBdClient, googleBooksCoverClient, pool, 50);
-            when(ndlProvider.search(anyString(), any())).thenAnswer(inv -> {
-                ndlMayAnswer.await(5, TimeUnit.SECONDS);
-                return List.of(NDL_RESULT);
+            setUp(pool, 400);
+            BookSearchResult chinese = googleBook("zh-1", "火花", "作者甲", "zh");
+            when(ndlProvider.search(anyString(), any())).thenReturn(List.of());
+            when(googleBooksProvider.search("火花", JAPANESE)).thenReturn(List.of(chinese));
+            when(googleBooksProvider.search("火花 小説", JAPANESE)).thenAnswer(inv -> {
+                release.await(10, TimeUnit.SECONDS);
+                return List.of(googleBook("ja-1", "火花", "著者一", "ja"));
             });
-            when(googleBooksProvider.search(anyString(), any())).thenReturn(List.of(GOOGLE_JAPANESE_RESULT));
-            when(openBdClient.fetchBooks(anyList())).thenReturn(Map.of());
-            when(googleBooksCoverClient.fetchThumbnails(anyList())).thenReturn(Map.of());
-            BookSearchContext context = new BookSearchContext("ja", "JP");
 
-            List<BookSearchResult> first = orchestrator.search("夏目漱石", context);
-            ndlMayAnswer.countDown();
-            List<BookSearchResult> second = orchestrator.search("夏目漱石", context);
-            for (int i = 0; i < 100 && !"NDL_SEARCH".equals(second.get(0).provider()); i++) {
-                Thread.sleep(20);
-                second = orchestrator.search("夏目漱石", context);
-            }
+            List<BookSearchResult> results = assertTimeout(
+                    Duration.ofSeconds(5), () -> orchestrator.search("火花", JAPANESE));
 
-            assertEquals(List.of(GOOGLE_JAPANESE_RESULT), first);
-            assertEquals("NDL_SEARCH", second.get(0).provider());
-            verify(googleBooksProvider, times(1)).search(anyString(), any());
+            assertEquals(List.of(chinese), results);
         } finally {
-            ndlMayAnswer.countDown();
+            release.countDown();
             pool.shutdownNow();
         }
     }
